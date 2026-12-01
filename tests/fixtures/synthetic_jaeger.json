@@ -1,0 +1,48 @@
+{
+  "data": [
+    {
+      "traceID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "spans": [
+        {
+          "traceID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "spanID": "1111111111111111",
+          "operationName": "synthetic-checkout",
+          "processID": "p1",
+          "startTime": 1796083200000000,
+          "duration": 10000,
+          "references": [],
+          "tags": [{"key": "span.kind", "type": "string", "value": "server"}],
+          "logs": [],
+          "warnings": null
+        },
+        {
+          "traceID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "spanID": "2222222222222222",
+          "operationName": "synthetic-payment",
+          "processID": "p2",
+          "startTime": 1796083200001000,
+          "duration": 4000,
+          "references": [
+            {
+              "refType": "CHILD_OF",
+              "traceID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "spanID": "1111111111111111"
+            }
+          ],
+          "tags": [{"key": "error", "type": "bool", "value": true}],
+          "logs": [{"timestamp": 1796083200002000, "fields": []}],
+          "warnings": null
+        }
+      ],
+      "processes": {
+        "p1": {"serviceName": "checkout", "tags": []},
+        "p2": {"serviceName": "payment", "tags": []}
+      },
+      "warnings": null
+    }
+  ],
+  "total": 1,
+  "limit": 0,
+  "offset": 0,
+  "errors": null
+}
