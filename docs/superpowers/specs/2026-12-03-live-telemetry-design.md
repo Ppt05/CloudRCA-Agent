@@ -1,6 +1,6 @@
 # Thiết kế đề xuất: thu telemetry live cho demo CloudRCA
 
-Ngày: 03/12/2026, Asia/Ho_Chi_Minh. **Trạng thái: bản đề xuất chờ người dùng duyệt.** Người dùng đã chọn hướng truy vấn GKE trực tiếp; chưa duyệt các lựa chọn thiết kế bên dưới. Tài liệu này bổ sung cách triển khai một mốc phát triển, không thay `docs/PLAN.md` hoặc PDF gốc.
+Ngày: 03/12/2026, Asia/Ho_Chi_Minh. **Trạng thái: đã được người dùng chốt để lập kế hoạch triển khai.** Nguồn duyệt: sau khi làm rõ W/B, B1, live/snapshot và vai trò app, người dùng nói “oke chốt dự án” và gọi `$writing-plans`. Việc duyệt áp dụng cho mốc live telemetry bên dưới, không phải xác nhận toàn bộ P0 đã đạt. Tài liệu này bổ sung cách triển khai một mốc phát triển, không thay `docs/PLAN.md` hoặc PDF gốc.
 
 ## Mục đích và phạm vi
 
@@ -77,8 +77,8 @@ Lựa chọn kỹ thuật đề xuất: sau phiên **Chỉ B1**, hành động �
 4. B1 live chỉ đọc trên một sự cố đã biết: chứng minh đúng nguồn/thời gian, đọc được evidence đã lưu sau khi ngắt kết nối. Ghi pass/fail/skip và lượng byte thực, không lấy fixture thay bằng chứng live.
 5. Browser nguồn live + Chỉ B1 → queued/running → tương quan/gaps → evidence → phân tích lại capture cũ, không GKE/LLM và không cần cassette. Browser record → báo cáo → replay cassette là kiểm tra opt-in LLM riêng; không dùng kết quả B1 thay nó. F01–F13/cloud/nghiên cứu chưa kiểm thì vẫn ghi chưa đạt.
 
-Builder check bằng reviewer độc lập đã nêu ba điểm: cặp adapter cho từng nguồn; trace vượt cap/namespace; B1 chạy lại khác replay cassette. Điểm đầu đã có câu trả lời trong PLAN; hai điểm sau là lựa chọn kỹ thuật do người viết đề xuất ở trên, chưa phải quyết định người dùng đã đồng ý. Không có thay đổi code từ lần kiểm tra thiết kế này.
+Builder check bằng reviewer độc lập đã nêu ba điểm: cặp adapter cho từng nguồn; trace vượt cap/namespace; B1 chạy lại khác replay cassette. Điểm đầu đã có câu trả lời trong PLAN; hai điểm sau là lựa chọn kỹ thuật do người viết đề xuất ở trên, được đưa ra trong bản thiết kế trước khi người dùng chốt chuyển sang lập kế hoạch. Không có thay đổi code từ lần kiểm tra thiết kế này.
 
 ## Bước tiếp theo và quyết định cần duyệt
 
-Đề nghị duyệt thiết kế mốc này, đặc biệt: app vẫn local trong giai đoạn phát triển; live thu theo W/B rồi cố định dữ liệu; giữ evidence bền, không TTL 7 ngày; trần thu demo 10 MB có partial, còn dataset nghiên cứu giữ riêng. Sau khi duyệt, dùng `$writing-plans` viết các task, interface, test RED→GREEN và lệnh kiểm tra cụ thể. Chưa chạy `$executing-plans` hoặc viết code sản phẩm ở bước thiết kế.
+Đã chốt để lập kế hoạch: app vẫn local trong giai đoạn phát triển; live thu theo W/B rồi cố định dữ liệu; giữ evidence bền, không TTL 7 ngày; trần thu demo 10 MB có partial, còn dataset nghiên cứu giữ riêng. Bước hiện tại dùng `$writing-plans` viết các task, interface, test RED→GREEN và lệnh kiểm tra cụ thể; chưa chạy `$executing-plans` hoặc viết code sản phẩm.
