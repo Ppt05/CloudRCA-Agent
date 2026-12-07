@@ -24,7 +24,7 @@ CASES: dict[str, Case] = {
     "adHighCpu": Case("adHighCpu", "on", "ad",
                       "ad service CPU saturation raises GetAds latency without hard errors",
                       "dev", "hard", "Trang chủ và trang sản phẩm tải chậm bất thường."),
-    "cartFailure": Case("cartFailure", "on", "cart",
+    "cartFailure": Case("cartFailure", "100%", "cart",
                         "cart EmptyCart fails against its store; checkout sees errors",
                         "test", "medium", "Người dùng báo lỗi ở bước cuối khi đặt hàng."),
     "adFailure": Case("adFailure", "on", "ad",

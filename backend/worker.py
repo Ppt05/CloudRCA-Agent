@@ -34,7 +34,7 @@ def capture_live(settings, window, baseline):
         raise ProviderUnavailable("capture_config_invalid") from None
 
     def kubectl(args):
-        return subprocess.run(["kubectl", *args], check=True, capture_output=True, text=True, timeout=30).stdout
+        return subprocess.run(["kubectl", *args], check=True, capture_output=True, text=True, encoding="utf-8", timeout=30).stdout
     with httpx.Client() as client:
         return capture(config, tuple(window), tuple(baseline) if baseline else None, client=client, kubectl=kubectl)
 
