@@ -1,0 +1,8 @@
+{"index":"synthetic-logs","doc_id":"l1","timestamp_us":10001500,"service":"payment","pod":"payment-0","trace_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","span_id":"2222222222222222","severity":"ERROR","body":"synthetic payment failure"}
+{"index":"synthetic-logs","doc_id":"l2","timestamp_us":10002500,"service":"payment","trace_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","severity":"INFO","body":"synthetic trace-only message"}
+{"index":"synthetic-logs","doc_id":"l3","timestamp_us":10002500,"service":"payment","pod":"payment-0","severity":"INFO","body":"synthetic time-only message"}
+{"index":"synthetic-logs","doc_id":"missing-span","timestamp_us":10002500,"service":"payment","pod":"payment-0","trace_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","span_id":"ffffffffffffffff","severity":"ERROR","body":"synthetic unmatched explicit ID"}
+{"index":"synthetic-logs","doc_id":"missing-pod","timestamp_us":10002500,"service":"checkout","severity":"INFO","body":"synthetic missing pod"}
+{"index":"synthetic-logs","doc_id":"other-service","timestamp_us":10002500,"service":"other","pod":"other-0","severity":"INFO","body":"synthetic unknown service"}
+{"index":"synthetic-logs","doc_id":"outside","timestamp_us":9999999,"service":"checkout","pod":"checkout-0","severity":"INFO","body":"synthetic outside both windows"}
+{"index":"synthetic-logs","doc_id":"baseline","timestamp_us":1000001,"service":"checkout","trace_id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","span_id":"1111111111111111","severity":"INFO","body":"synthetic baseline message"}

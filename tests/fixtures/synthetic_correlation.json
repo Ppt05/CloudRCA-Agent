@@ -1,0 +1,31 @@
+{
+  "data": [
+    {
+      "traceID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "processes": {
+        "p1": {"serviceName": "checkout", "tags": [{"key": "k8s.pod.name", "type": "string", "value": "checkout-0"}]},
+        "p2": {"serviceName": "payment", "tags": [{"key": "k8s.pod.name", "type": "string", "value": "payment-0"}]}
+      },
+      "spans": [
+        {"traceID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "spanID": "1111111111111111", "operationName": "synthetic-checkout", "processID": "p1", "startTime": 10000000, "duration": 10000, "references": [], "tags": []},
+        {"traceID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "spanID": "2222222222222222", "operationName": "synthetic-payment", "processID": "p2", "startTime": 10001000, "duration": 4000, "references": [{"refType": "CHILD_OF", "traceID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "spanID": "1111111111111111"}], "tags": [{"key": "error", "type": "bool", "value": true}]},
+        {"traceID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "spanID": "3333333333333333", "operationName": "synthetic-payment-internal", "processID": "p2", "startTime": 10002000, "duration": 1000, "references": [{"refType": "CHILD_OF", "traceID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "spanID": "2222222222222222"}], "tags": []},
+        {"traceID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "spanID": "4444444444444444", "operationName": "synthetic-checkout-internal", "processID": "p1", "startTime": 10003000, "duration": 3000, "references": [{"refType": "CHILD_OF", "traceID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "spanID": "1111111111111111"}], "tags": []}
+      ]
+    },
+    {
+      "traceID": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "processes": {
+        "p1": {"serviceName": "checkout", "tags": [{"key": "k8s.pod.name", "type": "string", "value": "checkout-0"}]},
+        "p2": {"serviceName": "payment", "tags": [{"key": "k8s.pod.name", "type": "string", "value": "payment-0"}]}
+      },
+      "spans": [
+        {"traceID": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "spanID": "1111111111111111", "operationName": "synthetic-checkout", "processID": "p1", "startTime": 1000000, "duration": 8000, "references": [], "tags": []},
+        {"traceID": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "spanID": "2222222222222222", "operationName": "synthetic-payment", "processID": "p2", "startTime": 1001000, "duration": 2000, "references": [{"refType": "CHILD_OF", "traceID": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "spanID": "1111111111111111"}], "tags": []},
+        {"traceID": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "spanID": "3333333333333333", "operationName": "synthetic-payment-internal", "processID": "p2", "startTime": 1001500, "duration": 500, "references": [{"refType": "CHILD_OF", "traceID": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "spanID": "2222222222222222"}], "tags": []},
+        {"traceID": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "spanID": "4444444444444444", "operationName": "synthetic-checkout-internal", "processID": "p1", "startTime": 1002000, "duration": 2000, "references": [{"refType": "CHILD_OF", "traceID": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "spanID": "1111111111111111"}], "tags": []}
+      ]
+    }
+  ],
+  "errors": null
+}

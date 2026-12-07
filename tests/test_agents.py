@@ -1,0 +1,358 @@
+"""Offline safety/budget/graph checks; scripted responses are explicitly test fixtures."""
+
+from contextlib import nullcontext
+from copy import deepcopy
+import json
+import asyncio
+import time
+import unittest
+from unittest.mock import patch
+
+import httpx
+from pydantic import SecretStr
+
+from backend.agents import ALL_TOOLS, SnapshotTools, investigate, validate_report
+from backend.analysis import analyze_input
+from backend.auth import password_hash, verify_password
+from backend.config import Settings
+from backend.database import AnalysisCancelled
+from backend.llm import Budget, BudgetExceeded, ModelCalls, ProviderUnavailable, safe_content, _request
+from scripts.demo_request import demo_request
+
+
+class AgentTests(unittest.TestCase):
+    def setUp(self):
+        self.payload = demo_request()
+        self.correlation = analyze_input(self.payload)
+        self.budget = Budget()
+        self.events = []
+        self.tools = SnapshotTools(self.correlation, self.payload, self.budget, nullcontext,
+                                   lambda *args: self.events.append(args))
+
+    def test_nine_read_only_tools_scope_validation_and_source_content(self):
+        self.assertEqual(len(ALL_TOOLS), 9)
+        self.assertEqual(self.tools.call('shell', {}, ALL_TOOLS)['error'], 'tool_not_allowed')
+        self.assertIn('error', self.tools.call('search_logs', {'service': 'not-observed'}, ALL_TOOLS))
+        self.assertIn('error', self.tools.call('query_metric', {'metric_key': 'arbitrary-promql'}, ALL_TOOLS))
+        self.assertIn('error', self.tools.call('get_k8s_events', {'namespace': 'kube-system'}, ALL_TOOLS))
+        self.assertIn('error', self.tools.call('find_traces', {'start': 0, 'end': 99_000_000_000}, ALL_TOOLS))
+        for name in ALL_TOOLS:
+            args = {'evidence_id': next(eid for eid,v in self.correlation['evidence'].items() if v.get('scope')=='W')} if name == 'get_evidence' else {}
+            result = self.tools.call(name, args, ALL_TOOLS)
+            self.assertNotIn('error', result)
+        result = self.tools.call('search_logs', {}, ALL_TOOLS)
+        self.assertTrue(result['items'])
+        self.assertIn('body', result['items'][0])
+        self.assertIn('evidence_id', result['items'][0])
+
+    def test_validator_drops_wrong_scope_and_ids_and_rejects_score_as_causal_proof(self):
+        registry = self.correlation['evidence']
+        eid = next(key for key,value in registry.items() if value.get('scope')=='W' and value['source']=='jaeger_snapshot')
+        draft = {'summary': {'text':'Observed error', 'evidence_ids':[eid]},
+                 'root_cause': {'text':'Hypothesis', 'evidence_ids':[eid], 'service':'checkout', 'mechanism':'unknown', 'confidence':'high'},
+                 'propagation':[{'text':'invented','evidence_ids':['ev:missing']}], 'alternatives':[], 'gaps':[], 'next_steps':[]}
+        report, problems = validate_report(draft, registry, self.tools.services)
+        self.assertEqual(report['propagation'], [])
+        self.assertEqual(report['root_cause']['confidence'], 'low')
+        self.assertTrue(problems)
+        draft['root_cause']['evidence_ids'] = ['ev:missing']
+        self.assertIsNone(validate_report(draft, registry, self.tools.services)[0]['root_cause'])
+        draft['root_cause'].update(service=None, evidence_ids=[eid])
+        self.assertIsNotNone(validate_report(draft, registry, self.tools.services)[0]['root_cause'])
+
+    def test_real_langgraph_visits_four_roles_with_explicit_scripted_fixture(self):
+        replies = [{'hypotheses':[]}, {'findings':[]}, {'findings':[]},
+                   {'summary':{'text':'No conclusion','evidence_ids':[]}, 'root_cause':None,
+                    'propagation':[], 'alternatives':[], 'gaps':[], 'next_steps':[]}]
+        class FixtureCalls:
+            budget = Budget()
+            def ask(self, role, messages, **kwargs):
+                self.budget.reserve_llm({'messages':messages})
+                return {'role':'assistant','content':json.dumps(replies.pop(0))}
+        report = investigate(self.payload, self.correlation, FixtureCalls(), self.tools, lambda *args: self.events.append(args))
+        self.assertEqual([event[1] for event in self.events if event[0]=='agent'], ['coordinator','trace','logs_context','synthesizer'])
+        self.assertEqual(report['budget']['llm_calls'], 4)
+        self.assertTrue(report['validation']['citation_integrity_checked'])
+
+    def test_redaction_preserves_citation_identity_even_inside_json_messages(self):
+        eid = 'ev:log:flagd-index/10.20.30.40'
+        value = {'nested': {'evidence_ids': [eid], 'body': 'peer=10.20.30.40 token=synthetic-secret paymentFailure'}}
+        cleaned = json.loads(safe_content(json.dumps(value)))
+        self.assertEqual(cleaned['nested']['evidence_ids'], [eid])
+        self.assertNotIn('10.20.30.40', cleaned['nested']['body'])
+        self.assertNotIn('synthetic-secret', cleaned['nested']['body'])
+        self.assertNotIn('paymentFailure', cleaned['nested']['body'])
+        labelled = {'feature_flag.name':'unknown-label', 'ground_truth':{'service':'answer-service'},
+                    'tags':[{'key':'feature_flag.variant','value':'unknown-variant'}],
+                    'body':'feature_flag.name=unknown-in-body scenario_id=held-out-label'}
+        wire = json.dumps(safe_content(labelled))
+        for hidden in ('unknown-label','answer-service','unknown-variant','unknown-in-body','held-out-label'):
+            self.assertNotIn(hidden, wire)
+
+    def test_invalid_agent_json_shape_becomes_partial_without_worker_crash(self):
+        class FixtureCalls:
+            budget = Budget()
+            def ask(self, *args, **kwargs):
+                return {'content': '[1, 2]'}
+        result = investigate(self.payload, self.correlation, FixtureCalls(), self.tools, lambda *args:None)
+        self.assertIsNone(result['root_cause'])
+        self.assertIn('agent_output_invalid', result['gaps'])
+
+    def test_budgets_fail_before_exceeding_limits(self):
+        for budget in (Budget(llm_calls=12), Budget(input_bytes=60_000), Budget(started=time.monotonic()-301)):
+            with self.assertRaises(BudgetExceeded):
+                budget.reserve_llm({'prompt':'test'})
+        with self.assertRaises(BudgetExceeded):
+            Budget(tool_calls=20).reserve_tool()
+
+    def test_outbound_redaction_and_record_replay_never_expose_key_or_call_network(self):
+        saved = []
+        key = 'synthetic-provider-secret'
+        settings = Settings(groq_api_key=SecretStr(key))
+        messages = [{'role':'user','content':'peer=10.1.2.3 token=synthetic-input feature_flag.paymentFailure'}]
+        def save(role, digest, response, usage, error, provider, model):
+            saved.append({'role':role,'request_hash':digest,'response':response,'usage':usage,'error_code':error,'provider':provider,'model':model})
+        def post(url, **kwargs):
+            wire = json.dumps(kwargs['json'])
+            self.assertNotIn('10.1.2.3', wire)
+            self.assertNotIn('synthetic-input', wire)
+            self.assertNotIn('paymentFailure', wire)
+            self.assertNotIn(key, wire)
+            return httpx.Response(200, json={'choices':[{'message':{'role':'assistant','content':'{"ok":true}'}}], 'usage':{'prompt_tokens':5}})
+        with patch('backend.llm._request', side_effect=post) as network:
+            response = ModelCalls(settings, Budget(), nullcontext, save).ask('test', messages)
+            self.assertEqual(network.call_count, 1)
+        self.assertNotIn(key, json.dumps(saved))
+        with patch('backend.llm._request') as network:
+            with self.assertRaises(ProviderUnavailable):
+                ModelCalls(settings,Budget(),nullcontext,save).ask('test',[
+                    {'role':'user','content':json.dumps({'evidence_ids':['ev:log:flagd-index/1']})}])
+            network.assert_not_called()
+        with patch('backend.llm._request', side_effect=AssertionError('Replay must not call network')):
+            replay = ModelCalls(Settings(), Budget(), nullcontext, lambda *args: None, saved)
+            self.assertEqual(replay.ask('test', messages), response)
+            with self.assertRaises(ProviderUnavailable):
+                ModelCalls(Settings(), Budget(), nullcontext, lambda *args:None, saved).ask('test', [{'role':'user','content':'different'}])
+
+    def test_retry_is_bounded_and_replay_preserves_failed_attempts(self):
+        saved = []
+        def save(role,digest,response,usage,error,provider,model):
+            saved.append(dict(role=role,request_hash=digest,response=response,usage=usage,error_code=error,provider=provider,model=model))
+        replies = [httpx.Response(503), httpx.Response(200,json={'choices':[{'message':{'role':'assistant','content':'{}'}}]})]
+        messages = [{'role':'user','content':'test'}]
+        calls = ModelCalls(Settings(groq_api_key=SecretStr('synthetic-key')), Budget(), nullcontext, save)
+        with patch('backend.llm._request', side_effect=replies), patch('backend.llm.time.sleep'):
+            expected = calls.ask('test',messages)
+        self.assertEqual(calls.budget.llm_calls, 2)
+        with patch('backend.llm._request', side_effect=AssertionError('network forbidden')):
+            replay = ModelCalls(Settings(),Budget(),nullcontext,lambda *args:None,saved)
+            self.assertEqual(replay.ask('test',messages),expected)
+            self.assertEqual(replay.budget.llm_calls,2)
+
+    def test_cancellation_gate_prevents_network_and_tool_start(self):
+        def cancelled():
+            raise AnalysisCancelled()
+        with patch('backend.llm._request') as network:
+            calls = ModelCalls(Settings(groq_api_key=SecretStr('synthetic-key')),Budget(),cancelled,lambda *args:None)
+            with self.assertRaises(AnalysisCancelled):
+                calls.ask('test',[{'role':'user','content':'test'}])
+            network.assert_not_called()
+        self.tools.gate = cancelled
+        with self.assertRaises(AnalysisCancelled):
+            self.tools.call('search_logs',{},ALL_TOOLS)
+        self.assertEqual(self.budget.tool_calls,0)
+
+    def test_password_hash_is_salted_and_verification_is_exact(self):
+        first = password_hash('synthetic-password')
+        self.assertNotEqual(first,password_hash('synthetic-password'))
+        self.assertTrue(verify_password('synthetic-password',first))
+        self.assertFalse(verify_password('wrong',first))
+
+    def test_openrouter_is_only_for_synthesis_and_repair_with_free_model_and_two_attempt_cap(self):
+        saved = []
+        settings = Settings(groq_api_key=SecretStr('synthetic-groq'), openrouter_api_key=SecretStr('synthetic-openrouter'),
+                            gemini_api_key=SecretStr('synthetic-gemini'), gemini_model='gemini-4-hydrogen')
+        def post(url, **kwargs):
+            request = kwargs['json']
+            self.assertNotIn('synthetic-groq', json.dumps(request))
+            self.assertNotIn('synthetic-openrouter', json.dumps(request))
+            self.assertNotIn('synthetic-gemini', json.dumps(request))
+            if url.startswith('https://openrouter.ai/'):
+                self.assertEqual(request['model'], 'nvidia/nemotron-3.5-super-vl:free')
+                self.assertEqual(kwargs['headers']['Authorization'], 'Bearer synthetic-openrouter')
+                self.assertEqual(request['provider']['max_price'], {'prompt':0,'completion':0})
+                self.assertFalse(request['provider']['allow_fallbacks'])
+                self.assertNotIn('reasoning_effort', request)
+                self.assertNotIn('max_completion_tokens', request)
+            elif url.startswith('https://generativelanguage.googleapis.com/'):
+                self.assertEqual(url, 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions')
+                self.assertEqual(request['model'], 'gemini-4-hydrogen')
+                self.assertEqual(kwargs['headers']['Authorization'], 'Bearer synthetic-gemini')
+                self.assertEqual(request['max_tokens'], 4096)
+                self.assertEqual(request['reasoning_effort'], 'low')
+                self.assertEqual(request['response_format'], {'type':'json_object'})
+                self.assertNotIn('provider', request)
+                self.assertNotIn('tools', request)
+                self.assertNotIn('max_completion_tokens', request)
+            else:
+                self.assertEqual(request['model'], 'openai/gpt-oss-120b')
+                self.assertEqual(kwargs['headers']['Authorization'], 'Bearer synthetic-groq')
+            return httpx.Response(200,json={'choices':[{'message':{'role':'assistant','content':'{}','reasoning_details':[{'text':'not stored'}]}}]})
+        client = ModelCalls(settings,Budget(),nullcontext,lambda *args:saved.append(args))
+        with patch('backend.llm._request',side_effect=post):
+            for role in ('coordinator','trace','logs_context','synthesizer','synthesizer_repair'):
+                client.ask(role,[{'role':'user','content':'Return JSON'}])
+            with self.assertRaises(BudgetExceeded):
+                client.ask('synthesizer',[{'role':'user','content':'Return JSON'}])
+        self.assertEqual([item[-2] for item in saved],['gemini','groq','groq','openrouter','openrouter'])
+        self.assertNotIn('reasoning_details',json.dumps(saved))
+
+    def test_missing_openrouter_key_does_not_fall_back_and_legacy_groq_cassette_replays(self):
+        with patch('backend.llm._request') as network:
+            with self.assertRaisesRegex(ProviderUnavailable,'openrouter_key_not_configured'):
+                ModelCalls(Settings(groq_api_key=SecretStr('synthetic-key')),Budget(),nullcontext,lambda *args:None).ask('synthesizer',[])
+            network.assert_not_called()
+        from hashlib import sha256
+        messages=[{'role':'user','content':'Return JSON'}]
+        request={'model':'openai/gpt-oss-120b','messages':messages,'temperature':0,'reasoning_effort':'low',
+                 'max_completion_tokens':1000,'response_format':{'type':'json_object'}}
+        cassette=[{'role':'synthesizer','request_hash':sha256(json.dumps(request,sort_keys=True,ensure_ascii=False).encode()).hexdigest(),
+                   'response':{'content':'{}'},'usage':{},'error_code':None}]
+        with patch('backend.llm._request',side_effect=AssertionError('No network')):
+            self.assertEqual(ModelCalls(Settings(),Budget(),nullcontext,lambda *args:None,cassette).ask('synthesizer',messages),{'content':'{}'})
+
+    def test_openrouter_quota_stops_immediately_without_switching_provider(self):
+        calls = ModelCalls(Settings(groq_api_key=SecretStr('synthetic-groq'),openrouter_api_key=SecretStr('synthetic-router')),
+                           Budget(),nullcontext,lambda *args:None)
+        with patch('backend.llm._request',return_value=httpx.Response(429)) as network, patch('backend.llm.time.sleep'):
+            with self.assertRaisesRegex(ProviderUnavailable,'quota_exhausted'):
+                calls.ask('synthesizer',[{'role':'user','content':'Return JSON'}])
+            self.assertEqual(network.call_count,1)
+            self.assertTrue(all(args.args[0].startswith('https://openrouter.ai/') for args in network.call_args_list))
+        self.assertEqual(calls.budget.openrouter_calls,1)
+
+    def test_quota_and_payment_errors_stop_graph_without_retry_or_downstream_calls(self):
+        settings = Settings(groq_api_key=SecretStr('synthetic-groq'), openrouter_api_key=SecretStr('synthetic-router'),
+                            gemini_api_key=SecretStr('synthetic-gemini'), gemini_model='gemini-4-hydrogen')
+        for provider in ('gemini', 'groq', 'openrouter'):
+            for status, reason in ((429, 'quota_exhausted'), (402, 'payment_required')):
+                with self.subTest(provider=provider, status=status):
+                    budget, saved, events = Budget(), [], []
+                    calls = ModelCalls(settings, budget, nullcontext, lambda *args: saved.append(args))
+                    tools = SnapshotTools(self.correlation, self.payload, budget, nullcontext,
+                                          lambda *args: events.append(args))
+                    success = lambda content: httpx.Response(200, json={'choices':[{'message':{'content':json.dumps(content)}}]})
+                    before_error = {'gemini':[], 'groq':[{'hypotheses':[]}],
+                                    'openrouter':[{'hypotheses':[]}, {'findings':[]}, {'findings':[]}]}[provider]
+                    replies = [success(value) for value in before_error]
+                    replies += [httpx.Response(status, headers={'retry-after':'60'})]
+                    with patch('backend.llm._request', side_effect=replies) as network, patch('backend.llm.time.sleep') as sleep:
+                        report = investigate(self.payload, self.correlation, calls, tools, lambda *args: events.append(args))
+                    self.assertIn(reason, report['gaps'])
+                    self.assertIsNone(report['root_cause'])
+                    self.assertEqual(network.call_count, len(before_error) + 1)
+                    self.assertEqual(saved[-1][4:6], (reason, provider))
+                    self.assertEqual([event[1] for event in events if event[0]=='agent'],
+                                     ['coordinator','trace','logs_context','synthesizer'][:len(before_error)+1])
+                    sleep.assert_not_called()
+
+    def test_missing_gemini_config_stops_before_network_without_groq_fallback(self):
+        for settings, reason in (
+            (Settings(groq_api_key=SecretStr('synthetic-groq')), 'gemini_model_not_configured'),
+            (Settings(gemini_model='gemini-4-hydrogen', groq_api_key=SecretStr('synthetic-groq')), 'gemini_key_not_configured')):
+            with self.subTest(reason=reason), patch('backend.llm._request') as network:
+                with self.assertRaisesRegex(ProviderUnavailable, reason):
+                    ModelCalls(settings,Budget(),nullcontext,lambda *args:None).ask('coordinator', [])
+                network.assert_not_called()
+
+    def test_gemini_record_replays_original_model_without_keys_after_config_changes(self):
+        saved = []
+        def save(role, digest, response, usage, error, provider, model):
+            saved.append(dict(role=role,request_hash=digest,response=response,usage=usage,error_code=error,provider=provider,model=model))
+        settings = Settings(gemini_api_key=SecretStr('synthetic-gemini'), gemini_model='gemini-4-hydrogen')
+        messages = [{'role':'user','content':'Return JSON hypotheses'}]
+        response = httpx.Response(200,json={'model':'gemini-4-hydrogen',
+                                          'choices':[{'message':{'content':'{"hypotheses":[]}', 'reasoning_details':['private']}}],
+                                          'usage':{'total_tokens':25}})
+        with patch('backend.llm._request',return_value=response):
+            expected = ModelCalls(settings,Budget(),nullcontext,save).ask('coordinator',messages,limit=800)
+        self.assertEqual(saved[0]['provider'], 'gemini')
+        self.assertEqual(saved[0]['model'], 'gemini-4-hydrogen')
+        self.assertNotIn('private',json.dumps(saved))
+        for model in (None, 'gemini-configured-model'):
+            with patch('backend.llm._request',side_effect=AssertionError('No replay network')):
+                replay = ModelCalls(Settings(gemini_model=model),Budget(),nullcontext,lambda *args:None,saved)
+                self.assertEqual(replay.ask('coordinator',messages,limit=800), expected)
+        with patch('backend.llm._request') as network:
+            with self.assertRaisesRegex(ProviderUnavailable,'credential_in_input_rejected'):
+                ModelCalls(settings,Budget(),nullcontext,lambda *args:None).ask('coordinator',
+                    [{'role':'user','content':json.dumps({'evidence_ids':['synthetic-gemini']})}])
+            network.assert_not_called()
+
+    def test_legacy_quota_retry_cassette_replays_without_network(self):
+        from hashlib import sha256
+        messages = [{'role':'user','content':'Return JSON'}]
+        request = {'model':'openai/gpt-oss-120b','messages':messages,'temperature':0,'reasoning_effort':'low',
+                   'max_completion_tokens':1000,'response_format':{'type':'json_object'}}
+        record = {'role':'coordinator', 'request_hash':sha256(json.dumps(request,sort_keys=True,ensure_ascii=False).encode()).hexdigest(),
+                  'usage':{}, 'response':None, 'error_code':'quota_exhausted'}
+        cassette = [record, {**record, 'error_code':None, 'response':{'content':'{}'}}]
+        with patch('backend.llm._request', side_effect=AssertionError('No network')):
+            calls = ModelCalls(Settings(),Budget(),nullcontext,lambda *args:None,cassette)
+            self.assertEqual(calls.ask('coordinator',messages), {'content':'{}'})
+            self.assertEqual(calls.budget.llm_calls,2)
+
+    def test_gemini_truncation_is_explicit_without_retry_and_legacy_cap_replays(self):
+        from hashlib import sha256
+        settings = Settings(gemini_api_key=SecretStr('synthetic-gemini'),gemini_model='gemini-4-hydrogen')
+        messages = [{'role':'user','content':'Return JSON'}]
+        saved = []
+        def save(role,digest,response,usage,error,provider,model):
+            saved.append(dict(role=role,request_hash=digest,response=response,usage=usage,error_code=error,provider=provider,model=model))
+        response = httpx.Response(200,json={'choices':[{'finish_reason':'length','message':{'content':'{"hypotheses":['}}]})
+        with patch('backend.llm._request',return_value=response) as network, patch('backend.llm.time.sleep') as sleep:
+            with self.assertRaisesRegex(ProviderUnavailable,'gemini_output_truncated'):
+                ModelCalls(settings,Budget(),nullcontext,save).ask('coordinator',messages,limit=800)
+            self.assertEqual(network.call_count,1)
+            self.assertEqual(network.call_args.kwargs['json']['max_tokens'],4096)
+            sleep.assert_not_called()
+        self.assertEqual(saved[0]['usage']['request_max_tokens'],4096)
+        with patch('backend.llm._request',side_effect=AssertionError('No network')):
+            with self.assertRaisesRegex(ProviderUnavailable,'gemini_output_truncated'):
+                ModelCalls(Settings(),Budget(),nullcontext,lambda *args:None,saved).ask('coordinator',messages,limit=800)
+            old_request={'model':'gemini-4-hydrogen','messages':messages,'temperature':0,'response_format':{'type':'json_object'},'reasoning_effort':'low','max_tokens':800}
+            old_record={**saved[0],'request_hash':sha256(json.dumps(old_request,sort_keys=True,ensure_ascii=False).encode()).hexdigest(),
+                        'usage':{},'error_code':None,'response':{'content':'{}'}}
+            self.assertEqual(ModelCalls(Settings(),Budget(),nullcontext,lambda *args:None,[old_record]).ask('coordinator',messages,limit=800),{'content':'{}'})
+
+    def test_gemini_failed_calls_replay_request_cap_including_early_error_cassettes(self):
+        settings = Settings(gemini_api_key=SecretStr('synthetic-gemini'),gemini_model='gemini-4-hydrogen')
+        messages = [{'role':'user','content':'Return JSON'}]
+        for status,reason,attempts in ((429,'quota_exhausted',1),(503,'gemini_http_503',3)):
+            with self.subTest(status=status):
+                saved=[]
+                def save(role,digest,response,usage,error,provider,model):
+                    saved.append(dict(role=role,request_hash=digest,response=response,usage=usage,error_code=error,provider=provider,model=model))
+                with patch('backend.llm._request',return_value=httpx.Response(status)) as network, patch('backend.llm.time.sleep'):
+                    with self.assertRaisesRegex(ProviderUnavailable,reason):
+                        ModelCalls(settings,Budget(),nullcontext,save).ask('coordinator',messages,limit=800)
+                    self.assertEqual(network.call_count,attempts)
+                self.assertTrue(all(row['usage']['request_max_tokens']==4096 for row in saved))
+                for cassette in (saved,[{**row,'usage':{}} for row in saved]):
+                    with patch('backend.llm._request',side_effect=AssertionError('No replay network')):
+                        calls=ModelCalls(Settings(),Budget(),nullcontext,lambda *args:None,cassette)
+                        with self.assertRaisesRegex(ProviderUnavailable,reason):
+                            calls.ask('coordinator',messages,limit=800)
+                        self.assertEqual(calls.budget.llm_calls,attempts)
+
+    def test_http_request_has_an_absolute_deadline(self):
+        async def slow(*args, **kwargs):
+            await asyncio.sleep(2)
+        started = time.monotonic()
+        with patch('backend.llm.httpx.AsyncClient.post', side_effect=slow), self.assertRaises(TimeoutError):
+            _request('https://unused.invalid', headers={}, json={}, timeout=.05)
+        self.assertLess(time.monotonic()-started, 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,3 @@
+ALTER TABLE llm_call ADD COLUMN IF NOT EXISTS provider text NOT NULL DEFAULT 'groq';
+ALTER TABLE llm_call ADD COLUMN IF NOT EXISTS model text NOT NULL DEFAULT 'openai/gpt-oss-120b';
+INSERT INTO schema_version(version) VALUES (3) ON CONFLICT DO NOTHING;

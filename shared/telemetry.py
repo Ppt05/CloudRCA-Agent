@@ -32,10 +32,39 @@ SpanId = Annotated[
 NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
 
 
+def span_tags_have_error(tags) -> bool:
+    if tags is None:
+        return False
+    if not isinstance(tags, list):
+        raise ValueError("Span tags must be a list or null")
+    error = False
+    for tag in tags:
+        if not isinstance(tag, dict) or not isinstance(tag.get("key"), str):
+            raise ValueError("Span tags must contain objects with string keys")
+        if tag["key"] == "error":
+            if tag.get("type") != "bool" or type(tag.get("value")) is not bool:
+                raise ValueError("Jaeger error tags require type bool and a boolean value")
+            error |= tag["value"]
+        elif tag["key"] == "otel.status_code":
+            if (tag.get("type") != "string"
+                    or tag.get("value") not in ("UNSET", "OK", "ERROR")):
+                raise ValueError("otel.status_code tags require string UNSET, OK or ERROR")
+            error |= tag["value"] == "ERROR"
+    return error
+
+
 class JaegerProcess(BaseModel):
     model_config = ConfigDict(strict=True, extra="allow")
 
     service_name: NonBlank = Field(alias="serviceName")
+
+
+class JaegerReference(BaseModel):
+    model_config = ConfigDict(strict=True, extra="allow")
+
+    ref_type: NonBlank = Field(alias="refType")
+    trace_id: TraceId = Field(alias="traceID")
+    span_id: SpanId = Field(alias="spanID")
 
 
 class JaegerSpan(BaseModel):
@@ -47,6 +76,12 @@ class JaegerSpan(BaseModel):
     process_id: NonBlank = Field(alias="processID")
     start_time: int = Field(alias="startTime", ge=0)
     duration: int = Field(ge=0)
+    references: list[JaegerReference] | None = None
+
+    @model_validator(mode="after")
+    def validate_calculation_tags(self) -> Self:
+        span_tags_have_error(self.model_extra.get("tags"))
+        return self
 
 
 class JaegerTrace(BaseModel):
