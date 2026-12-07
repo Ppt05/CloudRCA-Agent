@@ -43,6 +43,34 @@ class InjectTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             set_flag_variant(self.DOC, "missingFlag", "on")
 
+    def test_set_live_flag_writes_served_file_backs_up_and_verifies(self):
+        from scripts.experiment.inject import set_live_flag
+        files = {"/data/f.json": json.dumps(self.DOC)}
+        calls = []
+
+        def kubectl(args, stdin=None):
+            calls.append(args)
+            command = args[args.index("--") + 1:]
+            if command[0] == "cat":
+                return files[command[1]]
+            files[command[2].split("> ")[1]] = stdin
+            return ""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            backup = Path(tmp) / "backup.json"
+            set_live_flag(["-n", "ns"], "flagd-1", "flagd-ui", "/data/f.json", "cartFailure", "on",
+                          kubectl=kubectl, backup=backup)
+            self.assertEqual(json.loads(backup.read_text(encoding="utf-8")), self.DOC)
+        self.assertEqual(json.loads(files["/data/f.json"])["flags"]["cartFailure"]["defaultVariant"], "on")
+        self.assertTrue(all(call[:6] == ["-n", "ns", "exec", "-i", "flagd-1", "-c"] for call in calls))
+
+    def test_set_live_flag_fails_when_read_back_differs(self):
+        from scripts.experiment.inject import set_live_flag
+        unchanged = json.dumps(self.DOC)
+        with self.assertRaises(RuntimeError):
+            set_live_flag([], "flagd-1", "flagd-ui", "/f", "cartFailure", "on",
+                          kubectl=lambda args, stdin=None: unchanged if stdin is None else "")
+
     def test_write_label_merges_on_and_off(self):
         from scripts.experiment.inject import write_label
         with tempfile.TemporaryDirectory() as tmp:
@@ -73,15 +101,36 @@ class ExportTest(unittest.TestCase):
         from scripts.experiment.export import validate_capture
         self.assertEqual(validate_capture(_payload([], [("cart", False)]), "cart"), (False, ["no_spans_in_W"]))
 
+    # W needs >= 3 root error spans since the fault_observed check (was 1 before).
     def test_validate_capture_flags_dirty_baseline(self):
         from scripts.experiment.export import validate_capture
-        valid, reasons = validate_capture(_payload([("cart", True)], [("cart", True)]), "cart")
+        valid, reasons = validate_capture(_payload([("cart", True)] * 3, [("cart", True)]), "cart")
         self.assertTrue(valid)
         self.assertEqual(reasons, ["baseline_contains_errors"])
 
     def test_validate_capture_clean(self):
         from scripts.experiment.export import validate_capture
-        self.assertEqual(validate_capture(_payload([("cart", True)], [("cart", False)]), "cart"), (True, []))
+        self.assertEqual(validate_capture(_payload([("cart", True)] * 3, [("cart", False)]), "cart"), (True, []))
+
+    def test_validate_capture_rejects_flag_that_never_took_effect(self):
+        from scripts.experiment.export import validate_capture
+        # Root spans present but no errors (the 2026-12-08 run where flagd never saw the change).
+        self.assertEqual(validate_capture(_payload([("payment", False)] * 5, [("payment", False)]), "payment"),
+                         (False, ["no_fault_signal_in_W"]))
+        # As many errors in W as in B is background noise, not the fault.
+        self.assertEqual(validate_capture(_payload([("cart", True)] * 3, [("cart", True)] * 3), "cart"),
+                         (False, ["no_fault_signal_in_W"]))
+
+    def test_validate_capture_resource_case_uses_root_metric(self):
+        from scripts.experiment.export import validate_capture
+        payload = _payload([("ad", False)], [("ad", False)])
+        w0, b0 = payload["window"][0], payload["baseline"][0]
+        sample = lambda t, v: {"service": "ad", "resource": "cpu", "timestamp_us": t, "value": v}
+        payload["signals"] = {"metrics": [sample(b0 + 1, 0.10), sample(b0 + 2, 0.10), sample(w0 + 1, 0.12)],
+                              "events": []}
+        self.assertEqual(validate_capture(payload, "ad", "cpu"), (False, ["no_fault_signal_in_W"]))
+        payload["signals"]["metrics"].append(sample(w0 + 2, 0.60))
+        self.assertEqual(validate_capture(payload, "ad", "cpu"), (True, []))
 
 
 class MetricsTest(unittest.TestCase):

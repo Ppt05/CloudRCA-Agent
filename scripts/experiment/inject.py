@@ -47,6 +47,30 @@ def _kubectl(args: list[str], stdin: str | None = None) -> str:
                           timeout=60).stdout
 
 
+def flagd_pods(base: list[str], deployment: str, kubectl=_kubectl) -> list[str]:
+    selector = json.loads(kubectl([*base, "get", "deployment", deployment, "-o", "json"]))["spec"]["selector"]["matchLabels"]
+    labels = ",".join(f"{key}={value}" for key, value in sorted(selector.items()))
+    pods = json.loads(kubectl([*base, "get", "pods", "-l", labels, "-o", "json"]))["items"]
+    return sorted(pod["metadata"]["name"] for pod in pods if pod.get("status", {}).get("phase") == "Running")
+
+
+def set_live_flag(base: list[str], pod: str, container: str, path: str, flag: str, variant: str, *,
+                  kubectl=_kubectl, backup: Path | None = None) -> None:
+    """Rewrite the flag file flagd actually serves. The chart copies the ConfigMap into an emptyDir at
+    pod start, so editing only the ConfigMap never reaches flagd. Writes in place (flagd watches the
+    file), then reads it back and fails unless the flag shows the requested variant."""
+    exec_args = [*base, "exec", "-i", pod, "-c", container, "--"]
+    current = kubectl([*exec_args, "cat", path])
+    if backup is not None and not backup.exists():
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        backup.write_text(current, encoding="utf-8")
+    changed = json.dumps(set_flag_variant(json.loads(current), flag, variant), indent=2)
+    kubectl([*exec_args, "sh", "-c", f"cat > {path}"], stdin=changed)
+    seen = json.loads(kubectl([*exec_args, "cat", path]))["flags"][flag]["defaultVariant"]
+    if seen != variant:
+        raise RuntimeError(f"{pod}: {flag} reads back as {seen!r}, expected {variant!r}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--case", required=True, choices=sorted(CASES))
@@ -57,21 +81,32 @@ def main() -> None:
     parser.add_argument("--namespace", default="depgraph-lab")
     parser.add_argument("--configmap", required=True, help="flagd ConfigMap name (see discover)")
     parser.add_argument("--key", required=True, help="data key holding the flagd JSON (see discover)")
+    parser.add_argument("--deployment", default="flagd", help="flagd Deployment whose pods serve the flags")
+    parser.add_argument("--container", default="flagd-ui", help="container in that pod that has sh and the flag file")
+    parser.add_argument("--live-path", default="/app/data/demo.flagd.json", help="flag file inside --container")
     args = parser.parse_args()
 
     spec = CASES[args.case]
     base = ["--context", args.context, "-n", args.namespace]
+    variant = spec.on_variant if args.on else "off"
+    pods = flagd_pods(base, args.deployment)
+    if not pods:
+        raise SystemExit(f"No running pod for deployment {args.deployment}")
+    backup = LABELS / f"flagd-backup-{time.strftime('%Y%m%d-%H%M%S')}.json"
+    for pod in pods:
+        set_live_flag(base, pod, args.container, args.live_path, spec.flag, variant, backup=backup)
+    now = time.time_ns() // 1000  # t_on/t_off: when the served file was verified, not the ConfigMap edit
+    # Keep the ConfigMap in step so a pod restart does not silently revert or re-apply the flag.
     configmap = json.loads(_kubectl([*base, "get", "configmap", args.configmap, "-o", "json"]))
     document = json.loads(configmap["data"][args.key])
-    variant = spec.on_variant if args.on else "off"
     configmap["data"][args.key] = json.dumps(set_flag_variant(document, spec.flag, variant), indent=2)
     for key in ("resourceVersion", "uid", "creationTimestamp", "managedFields"):
         configmap["metadata"].pop(key, None)
     _kubectl([*base, "apply", "-f", "-"], stdin=json.dumps(configmap))
-    now = time.time_ns() // 1000
+    print(f"live flag file updated in {', '.join(pods)}; backup {backup}")
     path = write_label(args.case, **({"t_on": now} if args.on else {"t_off": now}))
     print(f"{spec.flag} -> {variant} at {now} us; label {path}")
-    print("flagd may take up to ~60 s to pick up the change.")
+    print("flagd reloads the watched file within seconds.")
 
 
 if __name__ == "__main__":

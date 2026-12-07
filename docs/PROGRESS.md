@@ -757,3 +757,30 @@ Kế hoạch: [plans/2026-12-08-experiment-live-results.md](superpowers/plans/20
 
 **Chưa làm (cần cụm và quyền của bạn):** discover, 6 lần bơm lỗi và export, chạy dev, khóa cấu hình, chạy test, chấm điểm cơ chế. Chưa có số liệu thực nghiệm thật. Bảng trên trang `/results` chỉ xuất hiện sau khi chạy `eval.run`.
 
+## 08/12/2026: Chạy thử trên GKE và các lỗi tìm ra
+
+**Chuẩn bị (mục 0 runbook):**
+- Service thật là `jaeger`, `opensearch`, `prometheus` (runbook ghi `jaeger-query`). Jaeger dùng `/jaeger/ui`. flagd: ConfigMap `flagd-config`, key `demo.flagd.json`.
+- `kubectl` trả UTF-8 nhưng Python trên Windows giải mã bằng cp1258, làm discover chết. Đã thêm `encoding="utf-8"` cho discover, inject, export và worker.
+- `experiment-config.json`: CPU đổi `rate(...[1m])` thành `[3m]`, vì cadvisor scrape khoảng 60 giây nên `[1m]` trả về rỗng. `eval/cases.py`: `cartFailure` trên cụm chỉ có variant phần trăm, nên đổi thành `100%`.
+- Capture khô, không bơm lỗi: 889 trace, 4924 log, 6720 metric, 0 event, 9,87 MB, gap `logs_truncated`.
+
+**Lần chạy 03:20–04:05 (giờ VN) KHÔNG có lỗi thật, đã loại bỏ:**
+- paymentFailure bật 03:20:13, tắt 03:31:26. adHighCpu bật 03:54:04, tắt 04:04:59. Cả hai export đều ra `valid=true`.
+- Tuy vậy, trong W không có lỗi nào: payment `Charge` trả về OK cả 6/6, và CPU của ad trong W chỉ bằng 1,37 lần B.
+- Nguyên nhân: chart OTel Demo chép ConfigMap vào một emptyDir (`config-rw`) bằng init container. flagd đọc `/etc/flagd/demo.flagd.json` trong emptyDir đó, nên sửa ConfigMap không tới được flagd.
+- Snapshot, nhãn và kết quả của lần này đã đổi tên thành `*_invalid_20261208*`, không dùng.
+
+**Đã sửa:**
+- `inject` ghi thẳng file cờ trong pod flagd (`kubectl exec -c flagd-ui`, file `/app/data/demo.flagd.json`), đọc lại để xác nhận, rồi mới cập nhật ConfigMap cho khớp. Trước khi ghi, sao lưu file sang `datasets/labels/flagd-backup-*.json`. `t_on`/`t_off` là lúc file trong pod được xác nhận.
+- `export.validate_capture` thêm kiểm tra `no_fault_signal_in_W`:
+  - Ca lỗi: root service phải có ít nhất 3 span lỗi trong W và nhiều hơn B.
+  - `adHighCpu`: CPU trung bình của container trong W phải gấp ít nhất 1,5 lần B.
+  - Hai snapshot cũ đều bị kiểm tra mới này loại.
+- B1: span con lệch ra ngoài span cha tối đa 15 ms được coi là lệch đồng hồ và kẹp lại. Lệch hơn 15 ms thì chỉ bỏ self-time của span đó, không loại cả service.
+  - Trên dữ liệu thật có 298 span con lệch (trung vị 0,2 ms, lớn nhất khoảng 10 ms) khiến payment, checkout và frontend bị đưa vào `unranked`.
+  - Trọng số, λ và ngưỡng giữ nguyên. Chưa kiểm chứng trên lỗi thật.
+- Test: 189 đạt, 2 bỏ qua.
+
+**Bước tiếp theo:** chạy lại 2 ca dev bằng inject mới. Ca sau cách lúc tắt ca trước ít nhất 22 phút. Sau đó chạy `eval.run --split dev`.
+
