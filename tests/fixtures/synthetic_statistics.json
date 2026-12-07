@@ -1,0 +1,32 @@
+{
+  "data": [
+    {
+      "traceID": "cccccccccccccccccccccccccccccccc",
+      "processes": {
+        "p1": {"serviceName": "checkout"},
+        "p2": {"serviceName": "payment"},
+        "p3": {"serviceName": "catalog"}
+      },
+      "spans": [
+        {"traceID": "cccccccccccccccccccccccccccccccc", "spanID": "1111111111111111", "operationName": "synthetic-baseline", "processID": "p1", "startTime": 1000000, "duration": 100, "references": [], "tags": []},
+        {"traceID": "cccccccccccccccccccccccccccccccc", "spanID": "2222222222222222", "operationName": "synthetic-baseline", "processID": "p2", "startTime": 1000100, "duration": 200, "references": [], "tags": []},
+        {"traceID": "cccccccccccccccccccccccccccccccc", "spanID": "3333333333333333", "operationName": "synthetic-baseline", "processID": "p3", "startTime": 1000200, "duration": 100, "references": [], "tags": []}
+      ]
+    },
+    {
+      "traceID": "dddddddddddddddddddddddddddddddd",
+      "processes": {
+        "p1": {"serviceName": "checkout"},
+        "p2": {"serviceName": "payment"},
+        "p3": {"serviceName": "catalog"}
+      },
+      "spans": [
+        {"traceID": "dddddddddddddddddddddddddddddddd", "spanID": "1111111111111111", "operationName": "synthetic-window", "processID": "p1", "startTime": 3000000, "duration": 200, "references": [], "tags": [{"key": "error", "type": "bool", "value": true}]},
+        {"traceID": "dddddddddddddddddddddddddddddddd", "spanID": "2222222222222222", "operationName": "synthetic-window", "processID": "p2", "startTime": 3000100, "duration": 400, "references": [], "tags": [{"key": "error", "type": "bool", "value": true}]},
+        {"traceID": "dddddddddddddddddddddddddddddddd", "spanID": "3333333333333333", "operationName": "synthetic-window", "processID": "p2", "startTime": 3000200, "duration": 300, "references": [], "tags": [{"key": "error", "type": "bool", "value": true}]},
+        {"traceID": "dddddddddddddddddddddddddddddddd", "spanID": "4444444444444444", "operationName": "synthetic-window", "processID": "p3", "startTime": 3000300, "duration": 300, "references": [], "tags": []}
+      ]
+    }
+  ],
+  "errors": null
+}

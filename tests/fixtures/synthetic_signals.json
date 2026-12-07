@@ -1,0 +1,20 @@
+{
+  "metrics": [
+    {"query_key":"checkout_cpu","service":"checkout","resource":"cpu","unit":"cores","timestamp_us":1000100,"value":1.0},
+    {"query_key":"checkout_cpu","service":"checkout","resource":"cpu","unit":"cores","timestamp_us":1000200,"value":3.0},
+    {"query_key":"checkout_cpu","service":"checkout","resource":"cpu","unit":"cores","timestamp_us":10001500,"value":4.0},
+    {"query_key":"checkout_memory","service":"checkout","resource":"memory","unit":"bytes","timestamp_us":1000100,"value":10.0},
+    {"query_key":"checkout_memory","service":"checkout","resource":"memory","unit":"bytes","timestamp_us":1000200,"value":14.0},
+    {"query_key":"checkout_memory","service":"checkout","resource":"memory","unit":"bytes","timestamp_us":10001500,"value":14.0},
+    {"query_key":"payment_cpu","service":"payment","resource":"cpu","unit":"cores","timestamp_us":1000100,"value":0.5},
+    {"query_key":"payment_cpu","service":"payment","resource":"cpu","unit":"cores","timestamp_us":1000200,"value":1.5},
+    {"query_key":"payment_cpu","service":"payment","resource":"cpu","unit":"cores","timestamp_us":10001500,"value":1.0},
+    {"query_key":"payment_memory","service":"payment","resource":"memory","unit":"bytes","timestamp_us":1000100,"value":10.0},
+    {"query_key":"payment_memory","service":"payment","resource":"memory","unit":"bytes","timestamp_us":1000200,"value":14.0},
+    {"query_key":"payment_memory","service":"payment","resource":"memory","unit":"bytes","timestamp_us":10001500,"value":12.0}
+  ],
+  "events": [
+    {"uid":"synthetic-unhealthy","service":"checkout","timestamp_us":10001500,"event_type":"Warning","reason":"Unhealthy"},
+    {"uid":"synthetic-pulled","service":"payment","timestamp_us":10001500,"event_type":"Normal","reason":"Pulled"}
+  ]
+}
