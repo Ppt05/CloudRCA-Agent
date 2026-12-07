@@ -8,7 +8,7 @@ Không thay thế nghiệm thu đầy đủ PLAN. Dữ liệu hiện là fixture
 | F02 citation | Đạt kiểm ID/scope/phiên và mở evidence local; không phải kiểm chứng ngữ nghĩa nhân quả | Smoke API hai investigation dùng chung source ID, validator + browser evidence |
 | F03 thiếu dữ liệu | Đạt trên fixture: null/gaps, không tự điền 0 hoặc bắt buộc kết luận | B1 unit tests, report Groq partial |
 | F04 nguồn mất kết nối | Một phần: DB health/degraded và lỗi provider; chưa có live telemetry source health | API tests; chưa nghiệm thu đủ F04 |
-| F05 retry/fallback | Một phần: retry có ngân sách; Coordinator Gemini, Trace/Logs Groq, Synthesizer OpenRouter; không fallback provider theo yêu cầu tránh phí | Offline provider fixtures và kiểm chứng thật trong nhật ký |
+| F05 retry/fallback | Theo chính sách hiện tại (PLAN D-03): không tự chuyển provider khi lỗi; phân vai provider theo D-02. Một phần: retry có ngân sách; Coordinator Gemini, Trace/Logs Groq, Synthesizer OpenRouter; không fallback provider theo yêu cầu tránh phí | Offline provider fixtures và kiểm chứng thật trong nhật ký |
 | F06 hết quota | Một phần: Gemini/Groq/OpenRouter 429/402 dừng ngay, không retry/fallback/agent tiếp theo, trả partial trong test; chưa kiểm ca provider thật cùng hết quota hoặc billing tài khoản | Groq quota gặp thật ở mốc cũ; offline graph/provider/replay tests cho chính sách dừng mới |
 | F07 ngân sách | Đạt giới hạn runtime trong tests; chưa có thực nghiệm tải lớn | Unit limits/cancellation/deadline, report counters |
 | F08 hủy | Đạt local: cancel running khi worker ở barrier thật, sau ack không có LLM call; gate cho cả tool/LLM | scripts.smoke_demo; tests.test_agents |

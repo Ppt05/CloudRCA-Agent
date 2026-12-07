@@ -95,7 +95,10 @@ class ModelCalls:
 
     def ask(self, role, messages, *, limit=1000):
         messages = safe_content(messages)
-        provider = "gemini" if role == "coordinator" else "openrouter" if role in {"synthesizer", "synthesizer_repair"} else "groq"
+        if getattr(self.settings, "llm_profile", "demo_mixed") == "single_groq":
+            provider = "groq"  # D-02: one model for every role and every compared method.
+        else:
+            provider = "gemini" if role == "coordinator" else "openrouter" if role in {"synthesizer", "synthesizer_repair", "b2"} else "groq"
         if self.replay:
             provider = self.replay[0].get("provider", "groq")
         if provider not in {"groq", "openrouter", "gemini"}:
@@ -166,15 +169,25 @@ class ModelCalls:
                                           timeout=min(30, remaining))
                     code = response.status_code
                     if response.is_success:
-                        data = response.json()
-                        original = data["choices"][0]["message"]
+                        try:
+                            data = response.json()
+                            choice = data["choices"][0]
+                            original = choice["message"]
+                            if not isinstance(original, dict):
+                                raise TypeError
+                        except (ValueError, KeyError, IndexError, TypeError):
+                            # A 2xx body without a usable message is a provider fault: record it and
+                            # stop this role with a partial report instead of failing the session.
+                            error = provider + "_malformed_response"
+                            self.save(role, digest, None, {}, error, provider, model)
+                            raise ProviderUnavailable(error) from None
                         message = {k: v for k, v in original.items() if k in {"role", "content", "tool_calls"} and v is not None}
                         message = safe_content(message)
-                        usage = {**data.get("usage", {}), "response_model": data.get("model", model),
+                        usage = {**(data.get("usage") or {}), "response_model": data.get("model", model),
                                  "upstream_provider": data.get("provider", provider)}
                         error = None
                         if provider == "gemini":
-                            usage.update(request_max_tokens=request["max_tokens"], finish_reason=data["choices"][0].get("finish_reason"))
+                            usage.update(request_max_tokens=request["max_tokens"], finish_reason=choice.get("finish_reason"))
                             if usage["finish_reason"] == "length":
                                 error = "gemini_output_truncated"
                         self.save(role, digest, message, usage, error, provider, model)

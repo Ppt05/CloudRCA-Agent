@@ -21,7 +21,8 @@ from scripts.smoke_postgres import _run
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PG_BIN = Path(r"C:\Program Files\PostgreSQL\17\bin")
+PG_BIN = Path(os.environ.get("CLOUDRCA_PG_BIN") or (r"C:\Program Files\PostgreSQL\17\bin" if os.name == "nt" else "/usr/lib/postgresql/17/bin"))
+EXE = ".exe" if os.name == "nt" else ""
 
 
 def stop_child(process):
@@ -49,7 +50,7 @@ def private_database(root: Path, pg_bin=PG_BIN):
     env["PGPASSWORD"] = password
 
     def command(name, args):
-        result = _run([str(pg_bin / (name + (".exe" if os.name == "nt" else ""))), *map(str, args)], env=env,
+        result = _run([str(pg_bin / (name + EXE)), *map(str, args)], env=env,
                       timeout=120 if name == "initdb" else 40)
         if result.returncode:
             reason = "restricted_token" if "restricted token" in result.stderr else "private_postgres_command_failed"
@@ -57,7 +58,7 @@ def private_database(root: Path, pg_bin=PG_BIN):
         return result
 
     if (data / "PG_VERSION").exists():
-        status = _run([str(pg_bin / "pg_ctl.exe"), "-D", str(data), "status"], env=env)
+        status = _run([str(pg_bin / ("pg_ctl" + EXE)), "-D", str(data), "status"], env=env)
         if status.returncode == 0:
             raise RuntimeError("Demo database is already running; stop the existing demo first")
     else:
@@ -69,7 +70,7 @@ def private_database(root: Path, pg_bin=PG_BIN):
         command("pg_ctl", ["-D", data, "-l", root / "postgres.log", "-o", f"-h 127.0.0.1 -p {port}", "-w", "-t", "20", "start"])
         yield f"postgresql+psycopg://cloudrca:{quote(password, safe='')}@127.0.0.1:{port}/postgres"
     finally:
-        status = _run([str(pg_bin / "pg_ctl.exe"), "-D", str(data), "status"], env=env)
+        status = _run([str(pg_bin / ("pg_ctl" + EXE)), "-D", str(data), "status"], env=env)
         if status.returncode == 0:
             command("pg_ctl", ["-D", data, "-m", "fast", "-w", "-t", "15", "stop"])
         elif "no server running" not in (status.stdout + status.stderr).lower():

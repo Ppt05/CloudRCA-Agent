@@ -2,7 +2,7 @@
 
 Luồng demo: Next.js → session → FastAPI → hàng đợi PostgreSQL → worker → bốn vai trò LangGraph/Gemini + Groq + OpenRouter → báo cáo → evidence. Demo dùng snapshot tổng hợp hoặc snapshot JSON người dùng cung cấp; **chưa có adapter telemetry live**.
 
-Kiểm chứng mốc Gemini: 109 Python tests pass, 1 skip DB opt-in; production build và browser snapshot đạt. Gemini trả JSON hợp lệ trong smoke nhỏ; luồng DB/API/worker/replay ba provider đạt với phản hồi LLM giả lập. **Browser dùng LLM thật chưa đạt toàn luồng** do Gemini 503/timeout; trả partial có lý do, chưa có mẫu live đầy đủ của cấu hình ba provider. Các mẫu Groq/OpenRouter thật từ mốc trước vẫn replay được. Xem PROGRESS để phân biệt kết quả và số request thật đã dùng.
+Mốc sửa lỗi 07/12/2026: 121 Python tests pass (cả test DB khi cấp PostgreSQL), smoke_demo và production build đạt trên Linux; chưa chạy lại Playwright/LLM thật. Prompt agent đã đổi nên cassette record trước 07/12 không replay được nữa, cần record lại. Kiểm chứng mốc Gemini trước đó: 109 Python tests pass, 1 skip DB opt-in; production build và browser snapshot đạt. Gemini trả JSON hợp lệ trong smoke nhỏ; luồng DB/API/worker/replay ba provider đạt với phản hồi LLM giả lập. **Browser dùng LLM thật chưa đạt toàn luồng** do Gemini 503/timeout; trả partial có lý do, chưa có mẫu live đầy đủ của cấu hình ba provider. Xem PROGRESS để phân biệt kết quả và số request thật đã dùng.
 
 ## Chạy trên máy này
 
@@ -33,6 +33,10 @@ Launcher tự tạo **PostgreSQL local riêng**, SCRAM/password ngẫu nhiên, c
 Launcher dừng đúng các tiến trình nó tạo và PostgreSQL riêng, giữ dữ liệu dưới `.local/demo/data`. Chạy lại cùng lệnh để đọc các sự cố/báo cáo cũ. Log từng tiến trình nằm dưới `.local/demo`; không publish API chưa qua nghiệm thu cloud ra mạng.
 
 ## Model theo vai trò
+
+`CLOUDRCA_LLM_PROFILE` (trong `.env` hoặc environment) chọn cấu hình: `demo_mixed` (mặc định, bảng dưới) hoặc `single_groq` (mọi vai trò dùng Groq `openai/gpt-oss-120b`). Phân vai trong bảng dưới là thiết kế mặc định; `single_groq` dùng khi cần so sánh các phương pháp trên cùng một model, xem PLAN D-02. `/api/health` cho biết cấu hình đang dùng.
+
+Thực nghiệm và live GKE: đặt `CLOUDRCA_CAPTURE_CONFIG=datasets/experiment-config.json` để bật nguồn "GKE live" trong UI (port-forward Jaeger/OpenSearch/Prometheus như [runbook](docs/experiment-runbook.md)). `CLOUDRCA_RESULTS_PATH` (mặc định `datasets/results/results.json`) là file mà trang `/results` đọc.
 
 | Vai trò | Provider/model |
 | --- | --- |
@@ -84,6 +88,13 @@ Remove-Item Env:\DEMO_TEST_LLM
 ```
 
 Smoke dùng cluster thử UUID riêng, test worker chết/worker thứ hai/retry, hủy phiên running, session và persistence. Chỉ công nhận roundtrip khi exit 0. Test PostgreSQL opt-in trong unittest có thể skip khi không cấp URL; không tính skip là pass. Screenshot sau đăng nhập ở `.local/browser`; không lưu trace đăng nhập.
+
+## Chuẩn bị chạy ngoài máy local
+
+Chưa triển khai cloud. Các điểm cấu hình đã sẵn:
+- `DATABASE_URL` mặc định chỉ nhận loopback. Muốn dùng PostgreSQL trong cluster, khai báo đúng host trong `CLOUDRCA_DATABASE_HOSTS`, ví dụ `cloudrca-postgres.cloudrca-app.svc.cluster.local`.
+- Web đọc `API_ORIGIN` lúc build để trỏ proxy `/api` tới API Service.
+- Launcher demo nhận `CLOUDRCA_PG_BIN` hoặc `--pg-bin` trên Linux/macOS.
 
 ## Thiết kế và giới hạn
 

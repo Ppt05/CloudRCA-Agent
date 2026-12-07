@@ -57,7 +57,12 @@ class B1Tests(unittest.TestCase):
         result = combine_components({"a": component_rows([1, 1, None, 1, 1]),
                                      "b": component_rows([1, 1, 1, 1, 1])})
         self.assertEqual(result["status"], "partial")
-        self.assertEqual(result["ranking"], [])
+        # D-01: provisional ranking by partial_score; missing G_log is listed, not imputed.
+        self.assertEqual(result["ranking_basis"], "available_components_only")
+        self.assertEqual(result["ranking"], [
+            {"rank": 1, "service": "b", "score": 1.0, "missing_components": []},
+            {"rank": 2, "service": "a", "score": .8, "missing_components": ["G_log"]},
+        ])
         self.assertEqual(result["services"][0]["partial_score"], .8)
         self.assertEqual(result["services"][0]["available_weight"], .8)
         self.assertIsNone(result["services"][0]["components"]["G_log"]["normalized_value"])
@@ -65,6 +70,8 @@ class B1Tests(unittest.TestCase):
         self.assertFalse(result["normalization"]["G_log"]["population_complete"])
         result = combine_components({"a": component_rows([1, 1, 1, 1, 1], None)})
         self.assertIsNone(result["services"][0]["partial_score"])
+        self.assertEqual(result["ranking"], [])
+        self.assertEqual(result["unranked"][0]["service"], "a")
 
     def test_ties_zero_columns_and_top_five_boundary_are_explicit(self):
         result = combine_components({service: component_rows([0, 0, 0, 0, 0]) for service in ("b", "a")})
@@ -109,7 +116,9 @@ class B1Tests(unittest.TestCase):
             for name in ("L_self", "G_log", "M_res", "K_k8s"):
                 self.assertIsNone(row["components"][name]["raw_value"])
             self.assertIsNone(row["score"])
-        self.assertEqual(result["b1"]["ranking"], [])
+        self.assertEqual(result["b1"]["ranking_basis"], "available_components_only")
+        self.assertTrue(all(set(entry["missing_components"]) == {"L_self", "G_log", "K_k8s", "M_res"}
+                            for entry in result["b1"]["ranking"]))
         empty = analyze_b1(JaegerSnapshot.model_validate({"data": []}), W, B)
         self.assertEqual(empty["b1"]["status"], "partial")
         self.assertEqual(empty["b1"]["services"], [])
@@ -260,9 +269,18 @@ class B1Tests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         report = json.loads(result.stdout)
         self.assertEqual(report["b1"]["status"], "partial")
-        self.assertEqual(report["b1"]["ranking"], [])
+        self.assertEqual([row["service"] for row in report["b1"]["ranking"]], ["checkout", "payment"])
         self.assertEqual(report["b1"]["services"][1]["partial_score"], .4)
         self.assertEqual(load_signal_snapshot(ROOT / "tests/fixtures/synthetic_signals.json").events[0].reason, "Unhealthy")
+
+    def test_demo_request_produces_a_provisional_top_five(self):
+        # Regression: one service without W spans used to empty the whole ranking.
+        from backend.analysis import analyze_input
+        from scripts.demo_request import demo_request
+        result = analyze_input(demo_request())
+        ranking = result["b1"]["ranking"]
+        self.assertEqual([row["service"] for row in ranking][:1], ["payment"])
+        self.assertIn("other", [row["service"] for row in result["b1"]["unranked"]])
 
 
 if __name__ == "__main__":
