@@ -36,13 +36,45 @@ def _spans(payload: dict, bounds: list[int]):
                 yield trace["processes"][span["processID"]]["serviceName"], span
 
 
-def validate_capture(payload: dict, root_service: str | None) -> tuple[bool, list[str]]:
+# Cases whose fault is resource pressure rather than errors: checked on this metric instead.
+RESOURCE_CASES = {"adHighCpu": "cpu"}
+# An error fault must show at least this many root-service error spans in W (and more than in B).
+MIN_FAULT_ERRORS = 3
+# A resource fault must raise the root container's mean W metric to this multiple of its B mean.
+MIN_RESOURCE_RATIO = 1.5
+
+
+def _root_errors(payload: dict, bounds, root_service: str) -> int:
+    return sum(service == root_service and span_tags_have_error(span.get("tags"))
+               for service, span in _spans(payload, bounds))
+
+
+def _mean_metric(payload: dict, bounds, service: str, resource: str) -> float | None:
+    metrics = ((payload.get("signals") or {}).get("metrics")) or []
+    values = [m["value"] for m in metrics if m.get("service") == service and m.get("resource") == resource
+              and bounds[0] <= m["timestamp_us"] < bounds[1]]
+    return sum(values) / len(values) if values else None
+
+
+def fault_observed(payload: dict, root_service: str, resource: str | None = None) -> bool:
+    """True when W shows the injected fault at the root service, so a flag that never took effect is caught."""
+    baseline = payload.get("baseline")
+    if resource:
+        w = _mean_metric(payload, payload["window"], root_service, resource)
+        b = _mean_metric(payload, baseline, root_service, resource) if baseline else None
+        return w is not None and b is not None and w >= MIN_RESOURCE_RATIO * b and w > b
+    w_errors = _root_errors(payload, payload["window"], root_service)
+    b_errors = _root_errors(payload, baseline, root_service) if baseline else 0
+    return w_errors >= MIN_FAULT_ERRORS and w_errors > b_errors
+
+
+def validate_capture(payload: dict, root_service: str | None, resource: str | None = None) -> tuple[bool, list[str]]:
     if not any(True for _ in _spans(payload, payload["window"])):
         return False, ["no_spans_in_W"]
+    if root_service and not fault_observed(payload, root_service, resource):
+        return False, ["no_fault_signal_in_W"]
     reasons = []
-    if payload.get("baseline") and root_service and any(
-            service == root_service and span_tags_have_error(span.get("tags"))
-            for service, span in _spans(payload, payload["baseline"])):
+    if payload.get("baseline") and root_service and _root_errors(payload, payload["baseline"], root_service):
         reasons.append("baseline_contains_errors")
     return True, reasons
 
@@ -76,7 +108,7 @@ def main() -> None:
         result = capture(config, window, baseline, client=client, kubectl=kubectl)
     payload = result["payload"]
     SnapshotAnalysisInput.model_validate(payload)
-    valid, reasons = validate_capture(payload, CASES[args.case].root_service)
+    valid, reasons = validate_capture(payload, CASES[args.case].root_service, RESOURCE_CASES.get(args.case))
     text = json.dumps(payload, separators=(",", ":"))
     out = ROOT / "datasets" / "snapshots" / args.case
     out.mkdir(parents=True, exist_ok=True)
