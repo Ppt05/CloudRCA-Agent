@@ -19,7 +19,7 @@ TARGET = Path(__file__).parents[2] / "datasets" / "experiment-config.json"
 
 
 def kubectl(args: list[str]) -> str:
-    return subprocess.run(["kubectl", *args], check=True, capture_output=True, text=True, timeout=60).stdout
+    return subprocess.run(["kubectl", *args], check=True, capture_output=True, text=True, encoding="utf-8", timeout=60).stdout
 
 
 def flag_documents(configmaps: dict) -> list[tuple[str, str, dict]]:

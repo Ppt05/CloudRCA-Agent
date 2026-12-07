@@ -43,7 +43,7 @@ def write_label(case: str, *, t_on: int | None = None, t_off: int | None = None,
 
 
 def _kubectl(args: list[str], stdin: str | None = None) -> str:
-    return subprocess.run(["kubectl", *args], input=stdin, check=True, capture_output=True, text=True,
+    return subprocess.run(["kubectl", *args], input=stdin, check=True, capture_output=True, text=True, encoding="utf-8",
                           timeout=60).stdout
 
 

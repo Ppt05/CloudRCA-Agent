@@ -11,6 +11,8 @@ class CasesTest(unittest.TestCase):
         self.assertEqual(sorted(k for k, c in CASES.items() if c.split == "dev"), ["adHighCpu", "paymentFailure"])
         self.assertEqual(CASES["paymentUnreachable"].root_service, "checkout")
         self.assertEqual(CASES["paymentFailure"].on_variant, "100%")
+        # On depgraph-lab, cartFailure has percentage variants only (no "on").
+        self.assertEqual(CASES["cartFailure"].on_variant, "100%")
 
     def test_descriptions_do_not_leak_flags(self):
         from eval.cases import CASES
