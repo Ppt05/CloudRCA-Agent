@@ -1,9 +1,9 @@
 """API input validation independent of FastAPI and database connectivity."""
 
 import json
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, model_validator
 
 from shared.logs import LogRecord
 from shared.signals import SignalSnapshot
@@ -21,7 +21,7 @@ class IncidentInput(BaseModel):
 class SnapshotAnalysisInput(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    data_origin: Literal["synthetic", "user_provided_snapshot"]
+    data_origin: Literal["synthetic", "user_provided_snapshot", "gke_capture"]
     window: list[int] = Field(min_length=2, max_length=2)
     baseline: list[int] | None = Field(default=None, min_length=2, max_length=2)
     snapshot: JaegerSnapshot
@@ -52,3 +52,43 @@ class SnapshotAnalysisInput(BaseModel):
         except (TypeError, ValueError, OverflowError):
             raise ValueError("Snapshot input must contain finite JSON data") from None
         return self
+
+
+class LiveAnalysisInput(BaseModel):
+    """Capture W/B from the configured GKE stores at run time; the capture is then frozen as the input."""
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    source: Literal["gke_live"]
+    window: list[int] = Field(min_length=2, max_length=2)
+    baseline: list[int] | None = Field(default=None, min_length=2, max_length=2)
+    mode: Literal["snapshot", "record", "replay"] = "snapshot"
+    replay_of: str | None = None
+
+    @model_validator(mode="after")
+    def validate_scope(self) -> Self:
+        if self.mode == "replay":
+            from uuid import UUID
+            if self.replay_of is None:
+                raise ValueError("Replay requires a recorded investigation")
+            UUID(self.replay_of)
+        elif self.replay_of is not None:
+            raise ValueError("replay_of is only supported in replay mode")
+        _validate_window(tuple(self.window))
+        if self.window[1] - self.window[0] > 7_200_000_000:
+            raise ValueError("W must not exceed two hours")
+        if self.baseline is not None:
+            _validate_window(tuple(self.baseline))
+            if self.baseline[1] > self.window[0]:
+                raise ValueError("Baseline must end before or at W")
+        return self
+
+
+def _request_kind(value) -> str:
+    return "live" if isinstance(value, dict) and "source" in value or isinstance(value, LiveAnalysisInput) else "snapshot"
+
+
+# A body with "source" is a live request; otherwise it is a snapshot. Errors then name one model only.
+AnalysisRequest = Annotated[
+    Annotated[SnapshotAnalysisInput, Tag("snapshot")] | Annotated[LiveAnalysisInput, Tag("live")],
+    Discriminator(_request_kind),
+]

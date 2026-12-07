@@ -11,7 +11,7 @@ from shared.redaction import redact_evidence
 from shared.service_graph import trace_parent_links
 from shared.signals import SignalSnapshot
 from shared.telemetry import JaegerSnapshot
-from shared.trace_stats import _is_error, nearest_rank_p95
+from shared.trace_stats import EXCLUDED_SERVICES, _is_error, nearest_rank_p95
 
 
 COMPONENTS = ("E_own", "L_self", "G_log", "K_k8s", "M_res")
@@ -65,15 +65,25 @@ def combine_components(services: dict[str, dict]) -> dict:
         rows.append({"service": service, **item, "available_components": available,
                      "available_weight": round(sum(WEIGHTS[name] for name in available), 12),
                      "partial_score": partial, "score": partial if complete else None})
+    # D-01 (docs/PLAN.md): when any component is missing, rank by partial_score over services
+    # that have spans in W. Missing parts contribute nothing, are not imputed and weights are not
+    # renormalized; each entry lists what was missing so evaluation can report it.
+    key = "score" if complete else "partial_score"
+    ranked = [row for row in rows if row[key] is not None]
     ranking = []
-    if complete:
-        previous, rank = None, 0
-        for position, item in enumerate(sorted(rows, key=lambda row: (-row["score"], row["service"])), 1):
-            if item["score"] != previous:
-                rank = position
-            ranking.append({"rank": rank, "service": item["service"], "score": item["score"]})
-            previous = item["score"]
+    previous, rank = None, 0
+    for position, item in enumerate(sorted(ranked, key=lambda row: (-row[key], row["service"])), 1):
+        if item[key] != previous:
+            rank = position
+        entry = {"rank": rank, "service": item["service"], "score": item[key]}
+        if not complete:
+            entry["missing_components"] = [name for name in COMPONENTS if name not in item["available_components"]]
+        ranking.append(entry)
+        previous = item[key]
     return {"status": "complete" if complete else "partial", "weights": WEIGHTS.copy(),
+            "ranking_basis": "all_components" if complete else "available_components_only",
+            "unranked": [{"service": row["service"], "reason": "no_partial_score_spans_or_propagation_missing"}
+                         for row in rows if row[key] is None],
             "lambda": PROPAGATION_LAMBDA, "normalization": normalization, "services": rows,
             "ranking": ranking[:5],
             "tie_at_cutoff": len(ranking) > 5 and ranking[4]["score"] == ranking[5]["score"],
@@ -143,7 +153,7 @@ def analyze_b1(snapshot: JaegerSnapshot, window: tuple[int, int], baseline: tupl
                 evidence[record.evidence_id] = redact_evidence({
                     "source": source, "scope": scope(record.timestamp_us), **record.model_dump()})
     services = sorted({row["service"] for row in evidence.values() if row["scope"] in ("W", "B")}
-                      - {"flagd", "loadgenerator"})
+                      - EXCLUDED_SERVICES)
     log_parts = _log_components(logs, services, scope, evidence) if baseline is not None else {
         service: _component(reason="baseline_not_provided") for service in services}
     if metric_samples is not None:

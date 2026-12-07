@@ -6,3 +6,6 @@ __pycache__/
 .local/
 frontend/node_modules/
 frontend/.next/
+datasets/snapshots/
+datasets/runs/
+datasets/labels/

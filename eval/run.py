@@ -1,0 +1,217 @@
+"""Run B0/B1/B2/Full on frozen case snapshots and write datasets/results/.
+
+    .\\.venv\\Scripts\\python.exe -B -m eval.run --split dev --configs B0,B1,B2,Full
+    .\\.venv\\Scripts\\python.exe -B -m eval.run --summarize-only
+
+No PostgreSQL. LLM calls for B2/Full are saved under datasets/runs/<case>/.
+The truth (root service) comes from eval.cases and is only used for scoring.
+"""
+
+import argparse
+import csv
+import json
+import time
+from contextlib import nullcontext
+from datetime import datetime, timezone
+from pathlib import Path
+from statistics import mean
+
+from backend.analysis import analyze_input
+from backend.schemas import SnapshotAnalysisInput
+from eval.cases import CASES
+from eval.metrics import ac_at_k, avg_at_k, citation_validity, hit_rank, rank_full
+
+ROOT = Path(__file__).parents[1] / "datasets"
+CONFIGS = ("B0", "B1", "B2", "Full")
+
+
+def _usage_tokens(calls: list[dict]) -> int:
+    return sum((call.get("usage") or {}).get("total_tokens", 0) for call in calls)
+
+
+def _first_draft(calls: list[dict], role: str) -> dict | None:
+    for call in calls:
+        if call["role"] == role and call.get("message"):
+            try:
+                value = json.loads(call["message"].get("content") or "")
+            except (TypeError, ValueError):
+                return None
+            return value if isinstance(value, dict) else None
+    return None
+
+
+def _llm(settings, calls_log: list[dict]):
+    from backend.llm import Budget, ModelCalls
+
+    def save(role, digest, message, usage, error, provider, model):
+        calls_log.append({"role": role, "request_hash": digest, "message": message, "usage": usage,
+                          "error_code": error, "provider": provider, "model": model})
+    budget = Budget()
+    return budget, ModelCalls(settings, budget, nullcontext, save)
+
+
+def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT) -> dict:
+    spec = CASES[case]
+    folder = root / "snapshots" / case
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    if not manifest.get("valid"):
+        return {"rows": [], "warnings": [f"{case}: skipped, invalid capture {manifest.get('invalid_reasons')}"]}
+    payload = SnapshotAnalysisInput.model_validate(json.loads((folder / "request.json").read_text(encoding="utf-8")))
+    started = time.monotonic()
+    correlation = analyze_input(payload)
+    b1_seconds = time.monotonic() - started
+    registry = correlation["evidence"]
+    rows = []
+
+    def row(config, ranking, *, seconds, calls=(), validity=None, partial=False, fallback=False):
+        rows.append({"case": case, "split": spec.split, "difficulty": spec.difficulty, "config": config,
+                     "truth": spec.root_service, "ranking": ranking[:5], "hit_rank": hit_rank(ranking[:5], spec.root_service),
+                     "citation_validity": validity, "llm_calls": len(calls), "total_tokens": _usage_tokens(list(calls)),
+                     "seconds": round(seconds, 3), "partial": bool(partial), "full_fallback": fallback})
+
+    for config in configs:
+        if config == "B0":
+            row("B0", [item["service"] for item in correlation["statistics"]["b0"]["ranking"]], seconds=b1_seconds)
+        elif config == "B1":
+            row("B1", [item["service"] for item in correlation["b1"]["ranking"]], seconds=b1_seconds,
+                partial=correlation["b1"]["status"] != "complete")
+        elif config == "B2":
+            from eval.b2 import run_b2
+            log: list[dict] = []
+            _, calls = _llm(settings, log)
+            started = time.monotonic()
+            report, ranked, draft = run_b2(payload, correlation, calls)
+            row("B2", ranked, seconds=b1_seconds + time.monotonic() - started, calls=log,
+                validity=citation_validity(draft, registry) if draft else None,
+                partial=report is None or report["root_cause"] is None or report.get("claims_removed"))
+            _save_calls(root, case, "B2", log, report)
+        elif config == "Full":
+            from backend.agents import SnapshotTools, investigate
+            log = []
+            budget, calls = _llm(settings, log)
+            tools = SnapshotTools(correlation, payload, budget, nullcontext, lambda *args: None)
+            started = time.monotonic()
+            report = investigate(payload, correlation, calls, tools, lambda *args: None)
+            ranking, fallback = rank_full(report, correlation["b1"]["ranking"])
+            draft = _first_draft(log, "synthesizer")
+            row("Full", ranking, seconds=b1_seconds + time.monotonic() - started, calls=log,
+                validity=citation_validity(draft, registry) if draft else None,
+                partial=report["root_cause"] is None or report.get("incomplete_reason")
+                or report["validation"].get("claims_removed"), fallback=fallback)
+            _save_calls(root, case, "Full", log, report)
+        else:
+            raise ValueError(f"Unknown config {config}")
+    return {"rows": rows, "warnings": []}
+
+
+def _save_calls(root: Path, case: str, config: str, log: list[dict], report) -> None:
+    out = root / "runs" / case
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{config}-calls.json").write_text(json.dumps(log, indent=1, ensure_ascii=False), encoding="utf-8")
+    (out / f"{config}-report.json").write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
+
+
+def _aggregate(rows: list[dict], manual_scores: dict) -> dict:
+    rankings, truths = [r["ranking"] for r in rows], [r["truth"] for r in rows]
+    validity = [r["citation_validity"] for r in rows if r["citation_validity"] is not None]
+    mechanism = [manual_scores[r["case"]] for r in rows if r["config"] == "Full" and r["case"] in manual_scores]
+    return {"n": len(rows), "AC@1": ac_at_k(rankings, truths, 1), "AC@3": ac_at_k(rankings, truths, 3),
+            "Avg@5": round(avg_at_k(rankings, truths, 5), 4),
+            "citation_validity": round(mean(validity), 4) if validity else None,
+            "mean_tokens": round(mean(r["total_tokens"] for r in rows), 1),
+            "mean_seconds": round(mean(r["seconds"] for r in rows), 2),
+            "partial_rate": sum(bool(r["partial"]) for r in rows) / len(rows),
+            "mechanism_score": round(mean(mechanism), 2) if mechanism else None}
+
+
+def summarize(rows: list[dict], manual_scores: dict) -> dict:
+    order = {name: index for index, name in enumerate(CONFIGS)}
+    groups: dict[tuple, list] = {}
+    for r in rows:
+        groups.setdefault((r["config"], r["split"]), []).append(r)
+    by_split = [{"config": c, "split": s, **_aggregate(g, manual_scores)}
+                for (c, s), g in sorted(groups.items(), key=lambda kv: (kv[0][1], order.get(kv[0][0], 9)))]
+    groups = {}
+    for r in rows:
+        if r["split"] == "test":
+            groups.setdefault((r["config"], r["difficulty"]), []).append(r)
+    by_difficulty = [{"config": c, "difficulty": d, **_aggregate(g, manual_scores)}
+                     for (c, d), g in sorted(groups.items(), key=lambda kv: (kv[0][1], order.get(kv[0][0], 9)))]
+    return {"by_config_split": by_split, "by_config_difficulty": by_difficulty,
+            "note": "6 ca (2 dev, 4 test), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê."}
+
+
+def _markdown(summary: dict) -> str:
+    lines = ["# Experiment A results", "", summary["note"], "",
+             "| Config | Split | n | AC@1 | AC@3 | Avg@5 | Citation | Tokens | Seconds | Partial | Mechanism |",
+             "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for item in summary["by_config_split"]:
+        lines.append("| {config} | {split} | {n} | {AC@1:.2f} | {AC@3:.2f} | {Avg@5:.2f} | {cv} | {mean_tokens} | "
+                     "{mean_seconds} | {partial_rate:.2f} | {ms} |".format(
+                         **item, cv="-" if item["citation_validity"] is None else f"{item['citation_validity']:.2f}",
+                         ms="-" if item["mechanism_score"] is None else item["mechanism_score"]))
+    for warning in summary.get("warnings", []):
+        lines.append(f"\n> {warning}")
+    return "\n".join(lines) + "\n"
+
+
+def write_results(rows: list[dict], warnings: list[str], root: Path = ROOT, commit: str = "unknown") -> dict:
+    manual_path = root / "results" / "manual_scores.json"
+    manual = json.loads(manual_path.read_text(encoding="utf-8")) if manual_path.exists() else {}
+    summary = {**summarize(rows, manual), "warnings": warnings}
+    out = root / "results"
+    out.mkdir(parents=True, exist_ok=True)
+    results = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "git_commit": commit,
+               "rows": rows, "summary": summary}
+    (out / "results.json").write_text(json.dumps(results, indent=1, ensure_ascii=False), encoding="utf-8")
+    with (out / "results.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]) if rows else ["case"])
+        writer.writeheader()
+        for r in rows:
+            writer.writerow({**r, "ranking": " > ".join(r["ranking"])})
+    (out / "summary.md").write_text(_markdown(summary), encoding="utf-8")
+    return results
+
+
+def merge_rows(old: list[dict], new: list[dict], *, ran: set[str], skipped: set[str]) -> list[dict]:
+    """Replace re-run (case, config) rows; drop every row of a case that is now skipped or invalid."""
+    done = {(r["case"], r["config"]) for r in new}
+    kept = [r for r in old if r["case"] not in skipped and (r["case"], r["config"]) not in done]
+    return kept + new
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--split", choices=("dev", "test", "all"), default="all")
+    parser.add_argument("--configs", default=",".join(CONFIGS))
+    parser.add_argument("--summarize-only", action="store_true", help="recompute summary (e.g. after manual scores)")
+    args = parser.parse_args()
+    from scripts.experiment.export import git_commit
+    path = ROOT / "results" / "results.json"
+    previous = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"rows": [], "summary": {}}
+    rows, warnings = previous["rows"], []
+    if not args.summarize_only:
+        from backend.config import load_settings
+        configs = [c.strip() for c in args.configs.split(",") if c.strip()]
+        settings = load_settings() if {"B2", "Full"} & set(configs) else None
+        for case, spec in CASES.items():
+            if args.split != "all" and spec.split != args.split:
+                continue
+            if not (ROOT / "snapshots" / case / "manifest.json").exists():
+                warnings.append(f"{case}: no snapshot exported")
+                rows = merge_rows(rows, [], ran=set(), skipped={case})
+                continue
+            result = run_case(case, configs, settings=settings)
+            warnings += result["warnings"]
+            rows = merge_rows(rows, result["rows"], ran={case} if result["rows"] else set(),
+                              skipped=set() if result["rows"] else {case})
+            for r in result["rows"]:
+                print(f"{case:24} {r['config']:5} hit_rank={r['hit_rank']} top={r['ranking'][:3]}")
+    results = write_results(rows, warnings, commit=git_commit())
+    for warning in warnings:
+        print("WARNING:", warning)
+    print(_markdown(results["summary"]))
+
+
+if __name__ == "__main__":
+    main()

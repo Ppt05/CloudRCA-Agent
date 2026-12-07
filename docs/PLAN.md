@@ -31,6 +31,7 @@ Ngày chuyển đổi và rà soát: 01/12/2026.
 | Rủi ro R1-R12 | [25](#trang-25)-[26](#trang-26) |
 | Bàn giao, luận văn, việc tuần 0, tham khảo | [26](#trang-26)-[28](#trang-28) |
 | Đề xuất sửa trước triển khai | [Phần B](#ra-soat) |
+| Quyết định mặc định đang áp dụng (D-01 đến D-06) | [Phần C](#quyet-dinh) |
 
 ## A. Toàn văn kế hoạch gốc theo trang
 
@@ -1536,3 +1537,69 @@ Khóa provider/model thực dùng khi đánh giá; nếu fallback đổi model t
 Trước phiên triển khai cần xác nhận ngày nộp/bảo vệ, đường dẫn pilot nếu có, phương án môi trường và các quyết định RVS liên quan. Trước khi tạo cloud/gọi API ở phiên được giao triển khai, kiểm tra nguồn chính thức và trạng thái tài khoản thật cho giá, quota, credit, chart/model; không đưa số dự toán cũ thành cam kết chi phí. Với quy tắc mạng, cần làm rõ cơ chế thực thi allowlist hai hostname LLM thay vì giả định một NetworkPolicy chuẩn tự hiểu tên miền. Không tự nâng billing, nạp tiền, đổi phạm vi hay bật hạ tầng trong phiên chuẩn bị tài liệu.
 
 **Chốt trước:** G0; việc nghiên cứu tài liệu gốc thực hiện trước khi trích dẫn vào luận văn.
+
+<a id="quyet-dinh"></a>
+## C. Quyết định mặc định đang áp dụng (07/12/2026)
+
+Các quyết định dưới đây được chọn làm mặc định khi sửa lỗi sau review ngày 07/12/2026, **trước khi có dữ liệu test**, để code chạy nhất quán. Chúng **chưa được giảng viên xác nhận** và không sửa PDF gốc. Mỗi mục ghi nơi đổi trong code; nếu giảng viên chọn khác, đổi tại đó, ghi lại vào PROGRESS và chạy lại toàn bộ thực nghiệm đã chạy.
+
+### D-01 - B1 khi thiếu thành phần
+
+**Vấn đề:** trước đây chỉ cần một service thiếu một thành phần (ví dụ không có span trong W, metric phương sai 0) là cả Top-5 rỗng. Ngay fixture demo cũng cho `ranking=[]`, nên AC@k của B1 sẽ bằng 0 và G1 không qua được.
+
+**Mặc định:** khi đủ mọi thành phần, xếp theo `score` như cũ (`ranking_basis=all_components`). Khi thiếu, xếp tạm theo `partial_score` (`ranking_basis=available_components_only`):
+- `partial_score` = tổng w_i × chuẩn hóa_i chỉ trên thành phần có dữ liệu, nhân (1 − λ·P_prop).
+- Thành phần thiếu không được điền 0 và trọng số không bị chia lại.
+- Mỗi mục trong ranking ghi `missing_components`.
+- Service không có `partial_score` (không có span trong W nên thiếu E_own/P_prop) được đưa vào `unranked` kèm lý do.
+- `score` của từng service vẫn là `null` khi thiếu, giữ đúng nguyên tắc không bịa dữ liệu.
+
+Khi đánh giá, AC@k của B1 tính trên `ranking` và báo kèm tỉ lệ ca có `ranking_basis=available_components_only`.
+
+**Đổi ở:** `shared/b1.py`, hàm `combine_components`.
+
+### D-02 - Phân vai model và tính so sánh khi thực nghiệm
+
+**Thiết kế hiện tại (nguồn sự thật là code, PDF 27/11 đã cũ ở điểm này):** Coordinator dùng Gemini, Trace Analyst và Logs/Context Analyst dùng Groq `openai/gpt-oss-120b`, Synthesizer dùng OpenRouter `nvidia/nemotron-3.5-super-vl:free`. Đây là mặc định `demo_mixed`.
+
+**Điểm cần chốt trước thực nghiệm:** nếu Full dùng ba model còn B2/B3 dùng một model, khác biệt kết quả có thể do model chứ không do kiến trúc. Có thể chọn một trong hai cách:
+- B2/B3 dùng cùng phân vai provider như Full; hoặc
+- mọi cấu hình cùng chạy `CLOUDRCA_LLM_PROFILE=single_groq` (mọi vai trò dùng Groq `openai/gpt-oss-120b`).
+
+Phân vai hiện tại vẫn là mặc định của hệ thống. `/api/health` trả `llm_profile` để biết phiên đang dùng cấu hình nào.
+
+**Đổi ở:** `backend/config.py` (trường `llm_profile`), `backend/llm.py` (`ModelCalls.ask`).
+
+### D-03 - F05: không tự chuyển provider
+
+**Thiết kế hiện tại:** giữ chính sách đã có từ 03/12/2026: retry cùng provider khi gặp 5xx/timeout (tối đa 2 lần), dừng ngay khi 429/402 và trả partial (F06). Không tự chuyển sang OpenRouter, để tránh phí và tránh đổi model giữa phiên làm hỏng D-02.
+
+F05 trong PDF cũ yêu cầu chuyển OpenRouter; acceptance cần ghi F05 theo chính sách hiện tại. Nếu bắt buộc fallback, phải ghi rõ trong ExperimentRun những ca có đổi model và loại hoặc tách các ca đó khi so sánh.
+
+**Đổi ở:** `backend/llm.py`, nhánh xử lý mã lỗi trong `ModelCalls.ask`.
+
+### D-04 - Hạ tầng
+
+**Mặc định:** dùng cụm hiện có GKE Standard `depgraph-pilot`, namespace ứng dụng được điều tra là `depgraph-lab`, thay cho Autopilot/`cloudrca-lab` trong PDF. Hệ thống điều tra triển khai vào namespace riêng `cloudrca-app` khi lên cloud.
+
+Ràng buộc 9.2 (OpenSearch mmap) không còn bắt buộc trên Standard. Chi phí mục 9.3 phải tính lại theo giá node Standard. NetworkPolicy chỉ có hiệu lực khi cụm bật network policy hoặc Dataplane V2. Nếu giữ Gemini cho demo, egress cần thêm `generativelanguage.googleapis.com`.
+
+**Đổi ở:** `backend/agents.py` (`ToolInput.namespace`). Khi triển khai: values Helm và cấu hình `CLOUDRCA_DATABASE_HOSTS`.
+
+### D-05 - Service bị loại khỏi danh sách ứng viên
+
+**Mặc định:** loại `flagd`, `flagd-ui`, `loadgenerator` và `load-generator`. Tài liệu OTel Demo hiện gọi dịch vụ này là `load-generator`, còn bản cũ dùng `loadgenerator`. Cần đối chiếu với chart đã khóa ở G0.
+
+**Đổi ở:** `shared/trace_stats.py`, hằng `EXCLUDED_SERVICES`.
+
+### D-06 - Trạng thái completed/partial của phiên có LLM
+
+**Mặc định:** phiên có LLM là `partial` khi:
+- `root_cause` là null; hoặc
+- agent dừng giữa chừng (`incomplete_reason`: quota, ngân sách, lỗi provider); hoặc
+- validator đã xóa phát biểu do citation sai (`validation.claims_removed`).
+
+Các gap chỉ mang tính thông tin (log không ghép được, chưa có thống kê cạnh W/B) vẫn hiện trong báo cáo nhưng không tự làm phiên thành partial. Phiên chỉ B1 giữ trạng thái theo `analyze_b1` như cũ.
+
+**Đổi ở:** `backend/worker.py`, hàm `run_once`.
+

@@ -1,0 +1,31 @@
+{
+  "jaeger_url": "http://127.0.0.1:16686/jaeger/ui",
+  "opensearch_url": "http://127.0.0.1:9200",
+  "opensearch_index": "otel-logs-*",
+  "log_fields": {
+    "timestamp": "@timestamp",
+    "service": "resource.service.name",
+    "severity": "severity.text",
+    "body": "body",
+    "trace_id": "traceId",
+    "span_id": "spanId",
+    "pod": "resource.k8s.pod.name"
+  },
+  "prometheus_url": "http://127.0.0.1:9090",
+  "metric_queries": {
+    "cpu": "sum by (container) (rate(container_cpu_usage_seconds_total{namespace=\"{namespace}\",container!=\"\",container!=\"POD\"}[1m]))",
+    "memory": "sum by (container) (container_memory_working_set_bytes{namespace=\"{namespace}\",container!=\"\",container!=\"POD\"})"
+  },
+  "metric_service_label": "container",
+  "namespace": "depgraph-lab",
+  "kube_context": "gke_vivid-cache-514312-p2_us-central1-a_depgraph-pilot",
+  "event_service_rule": "name_prefix",
+  "label_strings": [
+    "paymentFailure",
+    "adHighCpu",
+    "cartFailure",
+    "adFailure",
+    "productCatalogFailure",
+    "paymentUnreachable"
+  ]
+}

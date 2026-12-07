@@ -24,5 +24,9 @@ def verify_password(password: str, encoded: str) -> bool:
     return hmac.compare_digest(password_hash(password, salt), encoded)
 
 
+# Precomputed once: unknown emails cost one PBKDF2, like known ones.
+DUMMY_HASH = password_hash(secrets.token_urlsafe(24))
+
+
 def token_hash(token: str) -> str:
     return sha256(token.encode()).hexdigest()

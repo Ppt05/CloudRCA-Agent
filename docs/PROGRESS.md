@@ -676,6 +676,84 @@ Tự rà spec coverage/type/interface/Review Focus và tính khả thi: chọn O
 
 Đã kiểm tra cấu trúc task/checkbox, Python assertion examples và liên kết spec. Không chạy lại suite/build/smoke của app vì chưa đổi code; số tests/runtime trong các mốc trước vẫn chỉ là bằng chứng của các mốc đó. Kế hoạch chưa được triển khai; hướng đề xuất Native/inline với một reviewer cuối để giảm context lặp, chờ user xem kế hoạch/chọn cách thực hiện trước khi dùng implementation skill. Không commit các thay đổi code cũ hoặc sửa main bằng implementation mới ở lượt này.
 
+## 07/12/2026 — Sửa lỗi sau review toàn dự án
+
+Theo yêu cầu “với các lỗi bạn tìm ra hãy fix lại theo phương án tốt nhất”. Bối cảnh: sản phẩm chưa lên cloud. Các quyết định mặc định cần giảng viên xác nhận được ghi ở PLAN phần C (D-01 đến D-06).
+
+**Đã sửa:**
+- **B1 (D-01, D-05):** Top-5 không còn rỗng khi một service thiếu thành phần. Xếp tạm theo `partial_score`, có `ranking_basis`, `missing_components` và `unranked`. Loại thêm `load-generator` và `flagd-ui`. UI hiện điểm tạm.
+- **LLM:** body 2xx không có message hợp lệ được ghi `<provider>_malformed_response` và trả báo cáo partial; trước đây lỗi `IndexError` làm cả phiên `failed` và không lưu llm_call. Content không phải chuỗi cũng thành partial.
+- **Cấu hình LLM (D-02):** thêm `CLOUDRCA_LLM_PROFILE` (`demo_mixed` hoặc `single_groq`). `/api/health` trả `llm_profile`.
+- **Worker (D-06):** mã lỗi nội bộ, ví dụ `replay_snapshot_mismatch`, được lưu vào `error_code` và event thay vì `analysis_failed` chung. Trạng thái partial theo D-06.
+- **Agent:**
+  - Coordinator đánh `hypothesis_id` H1–H3.
+  - Trace agent tìm trace lỗi của giả thuyết đầu tiên còn trong phạm vi; trước đây lấy trace đầu theo thứ tự trace_id. `find_traces` xếp trace lỗi lên trước.
+  - Synthesizer không vượt trần 20 tool.
+  - Validator: cảnh báo “ít hơn 2 loại nguồn” không còn kích hoạt lượt repair; root cause chỉ có bằng chứng ở B bị loại.
+- **Bảo mật:**
+  - Rate-limit đăng nhập theo (địa chỉ, email): qua proxy Next.js, 5 lần sai của một tài khoản không còn khóa mọi người. Bảng đếm có giới hạn kích thước.
+  - Email không tồn tại chỉ tốn một PBKDF2 nhờ hash giả tính sẵn; trước đây tốn hai lần, đo được 0,08 giây so với 0,17 giây.
+  - Từ chối `Content-Length` lớn hơn 10 MB trước khi đọc body.
+- **DB:** migration chỉ chạy file có version chưa áp dụng, dưới advisory lock. Hai request tạo investigation đồng thời trả 409 thay vì 503.
+- **Chuẩn bị cloud (chưa triển khai):**
+  - `DATABASE_URL` nhận thêm host được khai báo rõ trong `CLOUDRCA_DATABASE_HOSTS`, mặc định vẫn chỉ loopback.
+  - Next.js đọc `API_ORIGIN`.
+  - `scripts/demo.py` chạy được ngoài Windows (`CLOUDRCA_PG_BIN`, không gắn cứng `pg_ctl.exe`).
+
+**File thay đổi:**
+- backend: agents.py, app.py, auth.py, config.py, database.py, llm.py, worker.py
+- shared: b1.py, trace_stats.py
+- scripts: demo.py
+- frontend: app/page.tsx, next.config.mjs
+- tests: test_b1.py (cập nhật 3 test theo D-01, thêm 1 regression), tests/test_review_fixes.py (mới, 10 test)
+- docs: PLAN.md (phần C), README.md, acceptance.md, PROGRESS.md
+
+**Kiểm tra** (Linux, Python 3.13, PostgreSQL 16, bản sao tạm của dự án):
+- `python -B -m unittest discover -s tests`: 121 test đạt, 1 bỏ qua.
+- Thêm `CLOUDRCA_TEST_DATABASE_URL` trỏ PostgreSQL thật: 121 đạt, 0 bỏ qua.
+- `python -B -m scripts.smoke_demo --pg-bin /usr/lib/postgresql/16/bin`: `demo_smoke=verified` (F08, F09, session). Bản gốc không chạy được trên Linux vì gắn cứng `pg_ctl.exe`.
+- `_api_roundtrip` của `smoke_postgres` trên PostgreSQL thật: đạt.
+- Script riêng: migration chạy 2 lần giữ version [1,2,3]; 6 request enqueue đồng thời cho 1 ok, 5 lỗi 409; `finish` ghi `replay_snapshot_mismatch`.
+- `npm ci && npm run build`: đạt.
+
+**Giới hạn:**
+- Chưa chạy trên Windows/PostgreSQL 17 của máy người dùng.
+- Chưa chạy Playwright, LLM thật hay GKE.
+- Prompt của Coordinator/Trace/Logs đã đổi (hypothesis_id, chọn trace theo giả thuyết), nên **cassette record trước ngày 07/12 sẽ báo `replay_request_mismatch`**. Cần record lại phiên demo.
+- Vòng điều phối nhiều lượt và điều kiện dừng (PDF 7.1 bước 5) vẫn chưa có. Lấy mẫu 500 trace, thống kê cạnh W/B và nút “callee không phản hồi” cũng chưa có.
+
+**Bước tiếp theo:** G0 và adapter live theo kế hoạch `docs/superpowers/plans/2026-12-03-live-telemetry.md`, sau đó `eval/run.py` cho B0/B1.
+
 ## Cách cập nhật ở các phiên sau
 
 Mỗi lần ghi: ngày, mốc, file thay đổi, kiểm tra đã chạy và kết quả thực tế, giới hạn/chưa kiểm tra, việc còn thiếu và bước tiếp theo. Chỉ đổi trạng thái sang hoàn thành khi đáp ứng tiêu chí và có bằng chứng. Không ghi đè kết quả thất bại cũ bằng một tuyên bố thành công không có kiểm chứng.
+
+## 08/12/2026: Công cụ thực nghiệm A, chế độ live GKE, trang kết quả
+
+Kế hoạch: [plans/2026-12-08-experiment-live-results.md](superpowers/plans/2026-12-08-experiment-live-results.md). Thiết kế: [specs/2026-12-07-experiment-a-design.md](superpowers/specs/2026-12-07-experiment-a-design.md). Cách chạy: [experiment-runbook.md](experiment-runbook.md).
+
+**Đã làm xong:**
+
+- **Thu dữ liệu:** module `shared/capture.py` thu dữ liệu chỉ đọc từ Jaeger, OpenSearch, Prometheus và Kubernetes events.
+  - Nguồn nào lỗi thì nguồn đó thành gap; lần thu không bị hủy.
+  - Log được chia cap theo lát thời gian trong W và B.
+  - Trace được giữ hoặc bỏ nguyên vẹn, không cắt span.
+  - Tên cờ và khóa `feature_flag.*` bị che trước khi lưu.
+- **Script thực nghiệm:** `scripts/experiment/` gồm discover, inject và export (có manifest `valid` cùng tỉ lệ lấy mẫu). Danh mục 6 ca nằm trong `eval/cases.py` (2 dev, 4 test).
+- **Đánh giá:** `eval/run.py` chạy B0, B1, B2 và Full. Chỉ số gồm AC@1, AC@3, Avg@5, citation hợp lệ (đo trên bản nháp chưa lọc), token, thời gian và tỉ lệ partial. Có thêm ô điểm cơ chế chấm tay cho Full.
+- **B2:** module `eval/b2.py` gọi LLM 1 lượt trên bản tóm tắt cố định, không có điểm B1. Vai trò `b2` dùng cùng route với Synthesizer.
+- **Thu gọn payload gửi LLM:** `get_trace` chỉ trả span lỗi cùng đường đi của chúng, tối đa 50 span. Bỏ `process_tags`. Overview giới hạn Top-10. Lượt repair chỉ nhận các ID đã trích hoặc đã kiểm.
+- **App:**
+  - **Live GKE:** nguồn mới `source="gke_live"`. Worker thu dữ liệu rồi đóng băng thành input; replay dùng lại input đã đóng băng.
+  - **Health:** `/api/health?probe_sources=true` báo trạng thái từng nguồn.
+  - **Trang kết quả:** `/results`, đọc qua `GET /api/experiments/results`.
+  - **Sơ đồ:** sơ đồ gọi service bằng SVG.
+- **Kiểm tra:**
+  - Python: 183 test (2 skip vì cần DB test riêng).
+  - Khi bật `CLOUDRCA_TEST_DATABASE_URL`: test PostgreSQL thật đạt.
+  - Frontend: unit 5/5 đạt, `next build` đạt.
+  - Đã chụp màn hình giao diện trên stack thật (PostgreSQL, API, worker, Next.js).
+  - Có một lượt review độc lập: 1 lỗi Critical và 6 lỗi Important đều đã sửa kèm test.
+
+**Chưa làm (cần cụm và quyền của bạn):** discover, 6 lần bơm lỗi và export, chạy dev, khóa cấu hình, chạy test, chấm điểm cơ chế. Chưa có số liệu thực nghiệm thật. Bảng trên trang `/results` chỉ xuất hiện sau khi chạy `eval.run`.
+

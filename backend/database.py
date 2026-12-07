@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
 
 from backend.config import Settings, load_settings
 from shared.redaction import redact_evidence
@@ -27,9 +28,15 @@ class Database:
                                     connect_args={"connect_timeout": 3})
 
     def initialize(self):
+        # Apply only migrations newer than schema_version, under a lock so two processes starting
+        # together cannot run DDL twice. Files stay idempotent for databases created earlier.
         with self.engine.begin() as connection:
+            connection.execute(text("SELECT pg_advisory_xact_lock(637281010)"))
+            exists = connection.execute(text("SELECT to_regclass('schema_version') IS NOT NULL")).scalar_one()
+            applied = set(connection.execute(text("SELECT version FROM schema_version")).scalars()) if exists else set()
             for path in sorted((Path(__file__).parent / "migrations").glob("*.sql")):
-                connection.exec_driver_sql(path.read_text(encoding="utf-8"))
+                if int(path.name.split("_", 1)[0]) not in applied:
+                    connection.exec_driver_sql(path.read_text(encoding="utf-8"))
 
     def healthy(self):
         with self.engine.connect() as connection:
@@ -51,6 +58,13 @@ class Database:
             )).mappings()]
 
     def enqueue(self, incident_id, payload):
+        try:
+            return self._enqueue(incident_id, payload)
+        except IntegrityError:
+            # Lost the race to a concurrent request; the partial unique index kept one active run.
+            raise ValueError("Incident already has an active investigation") from None
+
+    def _enqueue(self, incident_id, payload):
         investigation_id = uuid4()
         with self.engine.begin() as connection:
             exists = connection.execute(text("SELECT id FROM incident WHERE id=:id FOR UPDATE"), {"id": incident_id}).first()
@@ -81,7 +95,7 @@ class Database:
             connection.execute(text("INSERT INTO investigation_event(investigation_id,action,summary) VALUES (:id,'running','B1 snapshot analysis started')"), {"id": row["id"]})
             return dict(row)
 
-    def finish(self, investigation_id, result):
+    def finish(self, investigation_id, result, error_code=None):
         status = "completed" if result is not None and result["status"] == "ok" else "partial" if result is not None else "failed"
         with self.engine.begin() as connection:
             row = connection.execute(text("SELECT incident_id,status FROM investigation WHERE id=:id FOR UPDATE"), {"id": investigation_id}).mappings().one()
@@ -100,11 +114,26 @@ class Database:
                     connection.execute(text("INSERT INTO rca_report(investigation_id,payload) VALUES (:id,CAST(:payload AS jsonb))"),
                                        {"id": investigation_id, "payload": json.dumps(result["_report"], allow_nan=False)})
             connection.execute(text("UPDATE investigation SET status=:status,error_code=:error,updated_at=now() WHERE id=:id"),
-                               {"id": investigation_id, "status": status, "error": "analysis_failed" if result is None else None})
+                               {"id": investigation_id, "status": status, "error": (error_code or "analysis_failed") if result is None else None})
             connection.execute(text("UPDATE incident SET status=:status WHERE id=:id"), {"id": row["incident_id"], "status": status})
             connection.execute(text("INSERT INTO investigation_event(investigation_id,action,summary) VALUES (:id,:status,:summary)"),
-                               {"id": investigation_id, "status": status, "summary": "Snapshot analysis finished" if result is not None else "Analysis failed; raw exception withheld"})
+                               {"id": investigation_id, "status": status, "summary": "Snapshot analysis finished" if result is not None else
+                                ("Analysis failed: " + error_code) if error_code else "Analysis failed; raw exception withheld"})
         return status
+
+    def replace_input(self, investigation_id, payload):
+        """Freeze a live capture as this run's input; only while the run is still running."""
+        with self.engine.begin() as connection:
+            updated = connection.execute(text("UPDATE investigation SET input_snapshot=CAST(:payload AS jsonb),updated_at=now() "
+                                              "WHERE id=:id AND status='running'"),
+                                         {"id": investigation_id, "payload": json.dumps(payload, allow_nan=False)}).rowcount
+        if updated != 1:
+            raise AnalysisCancelled()
+
+    def input_of(self, investigation_id):
+        with self.engine.connect() as connection:
+            return connection.execute(text("SELECT input_snapshot FROM investigation WHERE id=:id"),
+                                      {"id": investigation_id}).scalar_one_or_none()
 
     def investigation(self, investigation_id):
         with self.engine.connect() as connection:
@@ -197,10 +226,11 @@ class Database:
 
     def login(self, email, password):
         import secrets
-        from backend.auth import password_hash, token_hash, verify_password
+        from backend.auth import DUMMY_HASH, token_hash, verify_password
         with self.engine.begin() as connection:
             stored = connection.execute(text("SELECT password_hash FROM app_user WHERE email=:email"), {"email": email}).scalar_one_or_none()
-            if not verify_password(password, stored or password_hash("nonexistent-user-password")) or stored is None:
+            # One PBKDF2 either way, so response time does not reveal whether the email exists.
+            if not verify_password(password, stored or DUMMY_HASH) or stored is None:
                 return None
             token = secrets.token_urlsafe(32)
             connection.execute(text("DELETE FROM app_session WHERE expires_at<=now()"))

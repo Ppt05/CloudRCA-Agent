@@ -1,0 +1,124 @@
+# Runbook thực nghiệm A (6 ca × 1 lần)
+
+Thiết kế: [specs/2026-12-07-experiment-a-design.md](superpowers/specs/2026-12-07-experiment-a-design.md).
+Mọi lệnh chạy bằng PowerShell, từ thư mục gốc repo, trên máy đã đăng nhập `gcloud`/`kubectl`.
+Agent chỉ đọc dữ liệu đã export; chỉ bạn bật/tắt cờ.
+
+## 0. Chuẩn bị (một lần)
+
+```powershell
+$ctx = "gke_vivid-cache-514312-p2_us-central1-a_depgraph-pilot"
+kubectl --context $ctx -n depgraph-lab get svc   # xác nhận tên service của Jaeger/OpenSearch/Prometheus
+```
+
+Mở 3 cửa sổ PowerShell riêng cho port-forward. Đổi tên service nếu lệnh `get svc` ở trên cho tên khác.
+
+```powershell
+kubectl --context $ctx -n depgraph-lab port-forward svc/jaeger-query 16686:16686
+kubectl --context $ctx -n depgraph-lab port-forward svc/opensearch 9200:9200
+kubectl --context $ctx -n depgraph-lab port-forward svc/prometheus 9090:9090
+```
+
+Dò cụm và tạo file cấu hình nháp:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m scripts.experiment.discover --context $ctx
+```
+
+Tiếp theo, mở `datasets/experiment-config.json` và kiểm tra ba nhóm trường dựa trên danh sách mà discover in ra:
+
+- **`log_fields`:** đường dẫn trường trong document log. Khóa chứa dấu chấm như `resource.service.name` vẫn dùng được.
+- **`metric_queries` và `metric_service_label`:** nhãn đang dùng để lấy tên service. Thường là `container`.
+- **`jaeger_url`:** thường là `http://127.0.0.1:16686/jaeger/ui`. Nếu `/api/services` trả 404 thì bỏ phần `/jaeger/ui`.
+
+Ghi lại tên ConfigMap flagd và data key mà discover in ra, rồi đặt vào biến:
+
+```powershell
+$cm = "<tên ConfigMap flagd>"; $key = "<data key, ví dụ demo.flagd.json>"
+```
+
+Đối chiếu `eval/cases.py` với danh sách service Jaeger. Mỗi `root_service` phải trùng đúng một tên. Với `paymentFailure`, variant phải có `100%`.
+
+## 1. Lịch chạy một ca
+
+| Bước | Thời điểm | Lệnh |
+|---|---|---|
+| Bật cờ | T | `inject --case <ca> --on` |
+| Tắt cờ | T + 11 phút | `inject --case <ca> --off` |
+| Export | ngay sau khi tắt | `export --case <ca>` |
+| Ca tiếp theo | ≥ lúc tắt + 30 phút | |
+
+Vì sao có các mốc này:
+
+- **W** = [T, T+10 phút) và **B** = [T−20, T−10 phút).
+- Tắt sau 11 phút để W nằm trọn trong lúc lỗi.
+- Chờ 30 phút giữa hai ca để B của ca sau sạch.
+
+```powershell
+$ca = "paymentFailure"
+.\.venv\Scripts\python.exe -B -m scripts.experiment.inject --case $ca --on --configmap $cm --key $key
+# ... chờ 11 phút ...
+.\.venv\Scripts\python.exe -B -m scripts.experiment.inject --case $ca --off --configmap $cm --key $key
+.\.venv\Scripts\python.exe -B -m scripts.experiment.export --case $ca
+```
+
+Export in ra `counts`, `gaps` và `valid`. Hai trường hợp cần xử lý:
+
+- **`valid=false`, lý do `no_spans_in_W`:** xem lại port-forward hoặc giờ, rồi export lại.
+- **Cảnh báo `baseline_contains_errors`:** ghi vào PROGRESS và chạy lại ca sau 30 phút.
+
+Thứ tự chạy, mỗi ca khoảng 41 phút, tổng khoảng 4 giờ:
+
+1. paymentFailure (dev)
+2. adHighCpu (dev)
+3. cartFailure (test)
+4. adFailure (test)
+5. productCatalogFailure (test)
+6. paymentUnreachable (test)
+
+## 2. Dev → khóa → test
+
+```powershell
+.\.venv\Scripts\python.exe -B -m eval.run --split dev --configs B0,B1,B2,Full     # 8 dòng
+```
+
+Trong lúc chạy dev, chỉ sửa code hoặc prompt; ngưỡng và trọng số B1 giữ nguyên. Sửa xong thì chạy lại dev. Sau đó khóa cấu hình:
+
+```powershell
+git add -A; git commit -m "freeze: experiment A configuration"; git tag experiment-a-freeze
+```
+
+Ghi commit hash vào `docs/PROGRESS.md`. Từ đây không sửa `shared/`, `backend/agents.py`, `backend/llm.py`, `eval/b2.py`, `eval/cases.py`.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m eval.run --split test --configs B0,B1,B2,Full    # 16 dòng
+```
+
+## 3. Chấm điểm cơ chế (chỉ cho Full)
+
+Đọc từng file `datasets/runs/<ca>/Full-report.json` rồi chấm cơ chế:
+
+- **0:** sai;
+- **1:** đúng một phần;
+- **2:** đúng service và đúng cơ chế.
+
+Ghi điểm vào `datasets/results/manual_scores.json`, ví dụ:
+
+```json
+{"paymentFailure": 2, "adHighCpu": 1}
+```
+
+Sau đó gộp điểm vào bảng:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m eval.run --summarize-only
+```
+
+Kết quả nằm trong `datasets/results/results.json`, `results.csv` và `summary.md`. Trang `/results` của app đọc `results.json`.
+
+## Ghi chú
+
+- Export ngay sau khi tắt cờ: Kubernetes chỉ giữ event khoảng 1 giờ.
+- `datasets/snapshots/`, `datasets/runs/` và `datasets/labels/` không commit. Nhãn ở đó chỉ dùng để chấm điểm.
+- Snapshot đã che tên cờ (`[REDACTED_LABEL]`) và các khóa `feature_flag.*`. Lớp gửi LLM che thêm lần nữa.
+- Kết luận chỉ mang tính chỉ báo: 6 ca, mỗi ca chạy 1 lần, không kiểm định thống kê.

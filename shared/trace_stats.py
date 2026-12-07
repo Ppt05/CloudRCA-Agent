@@ -3,6 +3,11 @@
 from shared.telemetry import JaegerSnapshot, JaegerSpan, span_tags_have_error
 
 
+# PLAN 10.2 excludes flagd and the load generator. OTel Demo docs name it load-generator;
+# older releases used loadgenerator. Confirm against the pinned chart (see docs/PLAN.md D-05).
+EXCLUDED_SERVICES = frozenset({"flagd", "flagd-ui", "loadgenerator", "load-generator"})
+
+
 def _validate_window(window: tuple[int, int]) -> None:
     if (len(window) != 2 or any(type(value) is not int for value in window)
             or not 0 <= window[0] < window[1]):
@@ -71,13 +76,12 @@ def analyze_snapshot(
     services = sorted(observed.keys() | reference.keys())
     current = {service: _statistics(observed.get(service, []), service) for service in services}
     prior = {service: _statistics(reference.get(service, []), service) for service in services}
-    # PLAN 10.2 excludes these exact OTel Demo service names from candidates.
-    candidates = [service for service in sorted(observed) if service not in {"flagd", "loadgenerator"}]
+    candidates = [service for service in sorted(observed) if service not in EXCLUDED_SERVICES]
     gaps = []
     changes = []
     b0 = {"status": "ok", "method": "error_span_count", "ranking": [],
           "latency_changes": changes, "gaps": gaps,
-          "excluded_services": sorted(set(observed) & {"flagd", "loadgenerator"})}
+          "excluded_services": sorted(set(observed) & EXCLUDED_SERVICES)}
     errors = [(service, current[service]["error_span_count"]) for service in candidates
               if current[service]["error_span_count"] > 0]
     if not candidates:

@@ -3,11 +3,18 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import shlex
 from urllib.parse import urlsplit
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
+
+LOCAL_DATABASE_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+_HOST = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*"
 
 
 class Settings(BaseModel):
@@ -19,6 +26,12 @@ class Settings(BaseModel):
     gemini_api_key: SecretStr | None = None
     gemini_model: str | None = Field(default=None, pattern=r"^gemini-[a-z0-9][a-z0-9.-]{0,80}$")
     require_auth: bool = True
+    # D-02 (docs/PLAN.md): demo_mixed = Gemini/Groq/OpenRouter by role (local demo);
+    # single_groq = every role on Groq openai/gpt-oss-120b, required for experiments.
+    llm_profile: Literal["demo_mixed", "single_groq"] = "demo_mixed"
+    # Live GKE capture config (store URLs/queries) and experiment results file; paths only, no secrets.
+    capture_config_path: str | None = None
+    results_path: str = "datasets/results/results.json"
 
     def presence(self) -> dict[str, bool]:
         return {"database_url_present": self.database_url is not None,
@@ -41,7 +54,9 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
                     line = line[7:].lstrip()
                 key, separator, value = line.partition("=")
                 key = key.strip()
-                if key not in {"DATABASE_URL", "GROQ_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_MODEL"}:
+                if key not in {"DATABASE_URL", "GROQ_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_MODEL",
+                               "CLOUDRCA_LLM_PROFILE", "CLOUDRCA_DATABASE_HOSTS", "CLOUDRCA_CAPTURE_CONFIG",
+                               "CLOUDRCA_RESULTS_PATH"}:
                     continue
                 if not separator or key in values:
                     raise ValueError
@@ -55,23 +70,36 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
         values["GEMINI_API_KEY"] = values["GOOGLE_API_KEY"]
     if "GOOGLE_API_KEY" in os.environ and "GEMINI_API_KEY" not in os.environ:
         values["GEMINI_API_KEY"] = os.environ["GOOGLE_API_KEY"]
-    for key in ("DATABASE_URL", "GROQ_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GEMINI_MODEL"):
+    for key in ("DATABASE_URL", "GROQ_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GEMINI_MODEL",
+                "CLOUDRCA_LLM_PROFILE", "CLOUDRCA_DATABASE_HOSTS", "CLOUDRCA_CAPTURE_CONFIG", "CLOUDRCA_RESULTS_PATH"):
         if key in os.environ:
             values[key] = os.environ[key]
+    # Loopback is always allowed. A deployment names extra hosts explicitly, e.g. the in-cluster
+    # Service "cloudrca-postgres.cloudrca-app.svc.cluster.local"; arbitrary hosts stay rejected.
+    extra_hosts = {host.strip().lower() for host in values.get("CLOUDRCA_DATABASE_HOSTS", "").split(",") if host.strip()}
+    if any(re.fullmatch(_HOST, host) is None for host in extra_hosts):
+        raise ValueError("CLOUDRCA_DATABASE_HOSTS must be a comma-separated list of DNS host names")
     database_url = values.get("DATABASE_URL", "").strip()
     if database_url:
         try:
             url = urlsplit(database_url)
             if (url.scheme not in {"postgresql", "postgresql+psycopg"}
-                    or url.hostname not in {"localhost", "127.0.0.1", "::1"} or url.query or url.fragment):
+                    or (url.hostname or "").lower() not in LOCAL_DATABASE_HOSTS | extra_hosts
+                    or url.query or url.fragment):
                 raise ValueError
         except ValueError:
-            raise ValueError("DATABASE_URL must identify a local PostgreSQL database without query overrides") from None
+            raise ValueError("DATABASE_URL must identify loopback or a CLOUDRCA_DATABASE_HOSTS PostgreSQL host without query overrides") from None
+    profile = values.get("CLOUDRCA_LLM_PROFILE", "").strip() or "demo_mixed"
+    if profile not in {"demo_mixed", "single_groq"}:
+        raise ValueError("CLOUDRCA_LLM_PROFILE must be demo_mixed or single_groq")
     return Settings(database_url=SecretStr(database_url) if database_url else None,
                     groq_api_key=SecretStr(values["GROQ_API_KEY"]) if values.get("GROQ_API_KEY", "").strip() else None,
                     openrouter_api_key=SecretStr(values["OPENROUTER_API_KEY"]) if values.get("OPENROUTER_API_KEY", "").strip() else None,
                     gemini_api_key=SecretStr(values["GEMINI_API_KEY"]) if values.get("GEMINI_API_KEY", "").strip() else None,
-                    gemini_model=values.get("GEMINI_MODEL", "").strip() or None)
+                    gemini_model=values.get("GEMINI_MODEL", "").strip() or None,
+                    llm_profile=profile,
+                    capture_config_path=values.get("CLOUDRCA_CAPTURE_CONFIG", "").strip() or None,
+                    results_path=values.get("CLOUDRCA_RESULTS_PATH", "").strip() or "datasets/results/results.json")
 
 
 def main():

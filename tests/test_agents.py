@@ -356,3 +356,83 @@ class AgentTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PayloadBoundTests(unittest.TestCase):
+    """Spec section 6: bounded LLM payloads for real snapshots."""
+
+    def _wide_trace_tools(self):
+        from backend.schemas import SnapshotAnalysisInput
+        from tests.test_capture import span
+        tid, start = 'f' * 32, 1_800_000_000_000_000
+        spans = [span(tid, f'{1:016x}', start)]
+        spans += [span(tid, f'{i:016x}', start + i, parent=f'{1:016x}') for i in range(2, 121)]
+        spans.append(span(tid, f'{200:016x}', start + 200, parent=f'{2:016x}'))
+        spans.append(span(tid, f'{201:016x}', start + 201, parent=f'{200:016x}', error=True))
+        payload = SnapshotAnalysisInput.model_validate({
+            'data_origin': 'synthetic', 'window': [start, start + 600_000_000], 'baseline': None,
+            'snapshot': {'data': [{'traceID': tid, 'spans': spans,
+                                   'processes': {'p1': {'serviceName': 'cart', 'tags': [{'key': 'host', 'value': 'x'}]}}}]}})
+        correlation = analyze_input(payload)
+        return SnapshotTools(correlation, payload, Budget(), nullcontext, lambda *args: None), tid
+
+    def test_get_trace_returns_error_path_only_capped_50(self):
+        tools, tid = self._wide_trace_tools()
+        result = tools.call('get_trace', {'trace_id': tid}, ALL_TOOLS)
+        ids = {item['span_id'] for item in result['items']}
+        self.assertEqual(ids, {f'{1:016x}', f'{2:016x}', f'{200:016x}', f'{201:016x}'})
+        self.assertTrue(result['truncated'])
+        self.assertEqual(result['total'], 122)
+
+    def test_get_trace_without_errors_keeps_first_50_by_start(self):
+        tools, tid = self._wide_trace_tools()
+        for record in tools.correlation['evidence'].values():
+            record['error_marked'] = False
+        result = tools.call('get_trace', {'trace_id': tid}, ALL_TOOLS)
+        self.assertEqual(len(result['items']), 50)
+        self.assertEqual(result['items'][0]['span_id'], f'{1:016x}')
+
+    def test_llm_bound_tool_items_have_no_process_tags(self):
+        tools, tid = self._wide_trace_tools()
+        wire = json.dumps(tools.call('get_trace', {'trace_id': tid}, ALL_TOOLS))
+        wire += json.dumps(tools.call('find_traces', {}, ALL_TOOLS))
+        self.assertNotIn('process_tags', wire)
+
+    def test_overview_limited_to_top10(self):
+        from backend.agents import build_overview
+        rows = [{'service': f's{i:02d}', 'score': None, 'partial_score': i / 100,
+                 'components': {'E_own': {'raw_value': 1, 'missing_reason': None, 'evidence_ids': []}}}
+                for i in range(15)]
+        correlation = {'b1': {'services': rows, 'ranking': [{'service': 's14'}, {'service': 's13'}]},
+                       'gaps': []}
+        overview = build_overview(correlation, demo_request())
+        names = [row['service'] for row in overview['services']]
+        self.assertEqual(len(names), 10)
+        self.assertEqual(names[:3], ['s14', 's13', 's12'])
+
+    def test_repair_receives_only_cited_and_checked_ids(self):
+        payload = demo_request()
+        correlation = analyze_input(payload)
+        tools = SnapshotTools(correlation, payload, Budget(), nullcontext, lambda *args: None)
+        registry = correlation['evidence']
+        cited = next(k for k, v in registry.items() if v.get('scope') == 'W' and v['source'] == 'jaeger_snapshot')
+        bad_draft = {'summary': {'text': 's', 'evidence_ids': []}, 'root_cause': None,
+                     'propagation': [{'text': 'p', 'evidence_ids': ['ev:invented']}], 'alternatives': [],
+                     'gaps': [], 'next_steps': []}
+        replies = [{'hypotheses': []}, {'findings': [{'hypothesis_id': 'H1', 'verdict': 'supports', 'text': 't',
+                                                      'evidence_ids': [cited]}]},
+                   {'findings': []}, bad_draft, {**bad_draft, 'propagation': []}]
+        seen = {}
+
+        class FixtureCalls:
+            budget = Budget()
+
+            def ask(self, role, messages, **kwargs):
+                self.budget.reserve_llm({'messages': messages})
+                seen[role] = json.loads(messages[1]['content'])
+                return {'role': 'assistant', 'content': json.dumps(replies.pop(0))}
+        investigate(payload, correlation, FixtureCalls(), tools, lambda *args: None)
+        allowed = seen['synthesizer_repair']['allowed_evidence_ids']
+        self.assertIn(cited, allowed)
+        self.assertLess(len(allowed), len(registry))
+        self.assertTrue(set(allowed) <= {cited} | set(seen['synthesizer']['checked_evidence']))
