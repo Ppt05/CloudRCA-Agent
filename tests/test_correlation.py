@@ -114,11 +114,23 @@ class CorrelationTests(unittest.TestCase):
         self.assertEqual(compute_self_times(self.snapshot())["spans"][0]["self_time_us"], 0)
 
     def test_child_outside_parent_yields_null_not_negative_or_precise_estimate(self):
-        self.payload["data"][0]["spans"][1]["duration"] = 20000
+        # Was 20000 (11 ms past the parent); now beyond the 15 ms clock-skew tolerance.
+        self.payload["data"][0]["spans"][1]["duration"] = 30000
         result = compute_self_times(self.snapshot())
         self.assertIsNone(result["spans"][0]["self_time_us"])
+        self.assertEqual(result["spans"][0]["self_time_invalid_reason"], "child_outside_parent_interval")
         self.assertEqual(result["gaps"][0]["reason"], "child_outside_parent_interval")
         self.assertEqual(result["gaps"][0]["child_span_id"], "2" * 16)
+        self.assertEqual(result["gaps"][0]["excess_us"], 21000)
+
+    def test_small_clock_skew_is_clamped_without_gap(self):
+        # Child ends 0.2 ms after its parent: clamp to the parent, no gap.
+        self.payload["data"][0]["spans"][1]["duration"] = 9200
+        result = compute_self_times(self.snapshot())
+        root = result["spans"][0]
+        self.assertEqual(result["gaps"], [])
+        self.assertIsNone(root["self_time_invalid_reason"])
+        self.assertEqual(root["self_time_us"], 1000)
 
     def test_cycles_disable_self_time_and_trace_only_root_selection(self):
         trace = self.payload["data"][0]

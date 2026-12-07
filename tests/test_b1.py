@@ -212,6 +212,19 @@ class B1Tests(unittest.TestCase):
         self.assertIsNone(payment["P_prop"]["raw_value"])
         self.assertIsNone(payment["partial_score"])
 
+    def test_child_far_outside_parent_drops_one_span_not_the_service(self):
+        # payment child ends 20 ms after the checkout root (beyond the 15 ms skew tolerance).
+        self.payload["data"][0]["spans"][1]["duration"] = 29000
+        result = self.run_b1()["b1"]
+        checkout = next(row for row in result["services"] if row["service"] == "checkout")
+        self.assertIsNotNone(checkout["components"]["E_own"]["raw_value"])
+        self.assertIsNotNone(checkout["P_prop"]["raw_value"])
+        latency = checkout["components"]["L_self"]
+        self.assertEqual(latency["calculation"]["skipped_skewed_spans"], 1)
+        self.assertEqual(latency["calculation"]["window_count"], 1)  # the internal span only
+        self.assertIsNotNone(checkout["partial_score"])
+        self.assertNotIn("checkout", [row["service"] for row in result.get("unranked", [])])
+
     def test_component_evidence_resolves_to_inputs_and_definitions_are_present(self):
         result = self.run_b1()
         for row in result["b1"]["services"]:
