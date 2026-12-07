@@ -59,14 +59,14 @@ def set_live_flag(base: list[str], pod: str, container: str, path: str, flag: st
     """Rewrite the flag file flagd actually serves. The chart copies the ConfigMap into an emptyDir at
     pod start, so editing only the ConfigMap never reaches flagd. Writes in place (flagd watches the
     file), then reads it back and fails unless the flag shows the requested variant."""
-    exec_args = [*base, "exec", "-i", pod, "-c", container, "--"]
-    current = kubectl([*exec_args, "cat", path])
+    read_args = [*base, "exec", pod, "-c", container, "--"]
+    current = kubectl([*read_args, "cat", path])
     if backup is not None and not backup.exists():
         backup.parent.mkdir(parents=True, exist_ok=True)
         backup.write_text(current, encoding="utf-8")
     changed = json.dumps(set_flag_variant(json.loads(current), flag, variant), indent=2)
-    kubectl([*exec_args, "sh", "-c", f"cat > {path}"], stdin=changed)
-    seen = json.loads(kubectl([*exec_args, "cat", path]))["flags"][flag]["defaultVariant"]
+    kubectl([*base, "exec", "-i", pod, "-c", container, "--", "sh", "-c", f"cat > {path}"], stdin=changed)
+    seen = json.loads(kubectl([*read_args, "cat", path]))["flags"][flag]["defaultVariant"]
     if seen != variant:
         raise RuntimeError(f"{pod}: {flag} reads back as {seen!r}, expected {variant!r}")
 

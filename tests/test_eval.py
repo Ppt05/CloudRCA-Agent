@@ -62,7 +62,7 @@ class InjectTest(unittest.TestCase):
                           kubectl=kubectl, backup=backup)
             self.assertEqual(json.loads(backup.read_text(encoding="utf-8")), self.DOC)
         self.assertEqual(json.loads(files["/data/f.json"])["flags"]["cartFailure"]["defaultVariant"], "on")
-        self.assertTrue(all(call[:6] == ["-n", "ns", "exec", "-i", "flagd-1", "-c"] for call in calls))
+        self.assertEqual([call[2:4] for call in calls], [["exec", "flagd-1"], ["exec", "-i"], ["exec", "flagd-1"]])
 
     def test_set_live_flag_fails_when_read_back_differs(self):
         from scripts.experiment.inject import set_live_flag
