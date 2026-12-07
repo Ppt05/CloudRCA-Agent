@@ -8,6 +8,11 @@ from shared.service_graph import build_service_graph, trace_parent_links
 from shared.telemetry import JaegerSnapshot
 from shared.trace_stats import analyze_snapshot, nearest_rank_p95
 
+# A child may end up to this far outside its parent's interval because pod clocks drift
+# (observed ~0.2 ms median, ~10 ms max on depgraph-lab). Beyond it, only that parent's
+# self-time is dropped; the service itself stays rankable.
+SKEW_TOLERANCE_US = 15_000
+
 
 def _pod_name(process) -> str | None:
     tags = process.model_extra.get("tags")
@@ -39,14 +44,17 @@ def compute_self_times(snapshot: JaegerSnapshot) -> dict:
         for span_id, span in sorted(spans.items()):
             start, end = span.start_time, span.start_time + span.duration
             intervals = []
-            invalid = cyclic or span_id in self_parents
+            invalid_reason = ("cyclic_span_parentage" if cyclic else
+                              "self_parent" if span_id in self_parents else None)
             for child_id in children[span_id]:
                 child = spans[child_id]
                 child_end = child.start_time + child.duration
-                if child.start_time < start or child_end > end:
-                    invalid = True
-                    gaps.append({"trace_id": trace.trace_id, "span_id": span_id,
-                                 "child_span_id": child_id, "reason": "child_outside_parent_interval"})
+                excess = max(0, start - child.start_time, child_end - end)
+                # Up to SKEW_TOLERANCE_US is treated as clock skew between pods: clamp, no gap.
+                if excess > SKEW_TOLERANCE_US:
+                    invalid_reason = invalid_reason or "child_outside_parent_interval"
+                    gaps.append({"trace_id": trace.trace_id, "span_id": span_id, "child_span_id": child_id,
+                                 "reason": "child_outside_parent_interval", "excess_us": excess})
                 intervals.append((max(start, child.start_time), min(end, child_end)))
             covered, cursor = 0, start
             for begin, finish in sorted(intervals):
@@ -57,7 +65,8 @@ def compute_self_times(snapshot: JaegerSnapshot) -> dict:
                 "trace_id": trace.trace_id, "span_id": span_id,
                 "service": trace.processes[span.process_id].service_name,
                 "start_time_us": start, "duration_us": span.duration,
-                "self_time_us": None if invalid else span.duration - covered,
+                "self_time_us": None if invalid_reason else span.duration - covered,
+                "self_time_invalid_reason": invalid_reason,
                 "child_evidence_ids": [f"ev:span:{trace.trace_id}/{child}" for child in children[span_id]],
             })
     return {"spans": rows, "gaps": gaps, "coverage": "observed_children_only"}

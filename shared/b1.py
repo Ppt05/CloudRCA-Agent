@@ -181,7 +181,10 @@ def analyze_b1(snapshot: JaegerSnapshot, window: tuple[int, int], baseline: tupl
                 own.append(eid)
             if any(evidence[child]["service"] != service for child in error_children):
                 coupled.append(eid)
-        topology_bad = any(row["self_time_us"] is None for row in current) or any(
+        # A span whose child lies too far outside it loses only its own self-time (see
+        # correlation.SKEW_TOLERANCE_US); cycles and self-parents still invalidate the service.
+        skewed = lambda row: row.get("self_time_invalid_reason") == "child_outside_parent_interval"
+        topology_bad = any(row["self_time_us"] is None and not skewed(row) for row in current) or any(
             gap.get("trace_id") == row["trace_id"] and gap.get("span_id") == row["span_id"]
             for row in current for gap in report["graph"]["gaps"])
         span_reason = ("no_spans_in_analysis_window" if not current else
@@ -201,11 +204,15 @@ def analyze_b1(snapshot: JaegerSnapshot, window: tuple[int, int], baseline: tupl
         b_values = [row["self_time_us"] for row in prior if row["self_time_us"] is not None]
         latency_reason = ("no_spans_in_analysis_window" if not current else
                           "baseline_not_provided" if baseline is None else "no_baseline_self_time_samples" if not b_values
-                          else "invalid_self_time_samples" if len(w_values) != len(current) or len(b_values) != len(prior) else None)
+                          else "no_valid_self_time_samples" if not w_values
+                          else "invalid_self_time_samples"
+                          if len(w_values) != sum(not skewed(row) for row in current)
+                          or len(b_values) != sum(not skewed(row) for row in prior) else None)
         wp, bp = nearest_rank_p95(w_values), nearest_rank_p95(b_values)
         latency = _component(max(0, wp - bp) if latency_reason is None else None,
                              reason=latency_reason, evidence_ids=ids + [row["evidence_id"] for row in prior],
-                             window_count=len(w_values), baseline_count=len(b_values), window_p95_us=wp,
+                             window_count=len(w_values), baseline_count=len(b_values),
+                             skipped_skewed_spans=sum(skewed(row) for row in current + prior), window_p95_us=wp,
                              baseline_p95_us=bp, definition="max(0, p95_self_time(W) - p95_self_time(B)), microseconds")
         if len(w_values) < 20 or len(b_values) < 20:
             warnings.append({"service": service, "reason": "small_p95_sample", "window_count": len(w_values),
