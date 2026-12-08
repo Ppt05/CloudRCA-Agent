@@ -81,12 +81,12 @@ Chạy bằng PowerShell người dùng thông thường có truy cập package 
 ```powershell
 # .venv đã được tạo trong repo, dùng Python/Pydantic runtime hiện có.
 $py = '.\.venv\Scripts\python.exe'
-& $py -m pip install -r requirements-api.txt
+& $py -m pip install -r requirements.txt
 & $py -m unittest discover -s tests -v
 & $py -m scripts.smoke_postgres --pg-bin 'C:\Program Files\PostgreSQL\17\bin' --api
 ```
 
-`requirements-api.txt` là ràng buộc version theo major, **chưa phải lockfile đã kiểm chứng tích hợp**. `.venv` hiện có dependency nhưng PostgreSQL smoke vẫn bị chặn. Cần chốt version trước thực nghiệm; không chỉnh parser/score theo tập test nghiên cứu.
+`requirements.txt` là ràng buộc version theo major, **chưa phải lockfile đã kiểm chứng tích hợp**. `.venv` hiện có dependency nhưng PostgreSQL smoke vẫn bị chặn. Cần chốt version trước thực nghiệm; không chỉnh parser/score theo tập test nghiên cứu.
 
 Smoke dùng cluster **mới riêng** dưới `.local/pg-smoke/<uuid>`, cổng loopback trống, password ngẫu nhiên/SCRAM, không động vào service/data PostgreSQL hiện có. Chạy SQL migration rồi kiểm tra commit/đọc lại qua kết nối psql khác; với `--api` còn bắt buộc FastAPI/SQLAlchemy/worker thật, mở evidence đúng phiên và đọc lại sau khi tạo app mới. Không có SQLite/mock fallback. Script dừng server của chính nó trong finally; dữ liệu thử giữ trong `.local/` đã ignore. Nếu restricted-token error còn xảy ra, báo đúng kết quả, không bỏ cơ chế token để cố chạy server.
 

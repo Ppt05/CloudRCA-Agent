@@ -44,7 +44,7 @@ Ngân sách mỗi investigation: 5 phút, 12 lượt LLM (kể cả retry), 20 l
 Yêu cầu: Python 3.12+, Node.js 20+, PostgreSQL 17 (chỉ cần binary, launcher tự tạo cụm riêng).
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-demo.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 Set-Location frontend; npm.cmd ci; npm.cmd run build; Set-Location ..
 .\.venv\Scripts\python.exe -m scripts.demo
 ```
