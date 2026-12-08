@@ -108,7 +108,7 @@ tests/       unittest + fixture tổng hợp
 - Báo cáo có citation hợp lệ chưa có nghĩa là cơ chế nhân quả đã được chứng minh; quan hệ gọi service hay mất telemetry không được coi là bằng chứng nguyên nhân.
 - Redaction theo mẫu/khoá, chưa bắt được mọi secret không nhãn.
 - Cassette ghi trước khi đổi prompt có thể không replay được.
-- Chi tiết nghiệm thu: [docs/acceptance.md](docs/acceptance.md). Kế hoạch gốc: PDF đề tài ở thư mục gốc.
+- Chi tiết nghiệm thu: [docs/acceptance.md](docs/acceptance.md).
 
 ## Ghi nguồn
 
