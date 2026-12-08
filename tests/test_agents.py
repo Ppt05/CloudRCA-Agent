@@ -100,11 +100,11 @@ class AgentTests(unittest.TestCase):
         self.assertIn('agent_output_invalid', result['gaps'])
 
     def test_budgets_fail_before_exceeding_limits(self):
-        for budget in (Budget(llm_calls=12), Budget(input_bytes=60_000), Budget(started=time.monotonic()-301)):
+        for budget in (Budget(llm_calls=12), Budget(input_bytes=90_000), Budget(started=time.monotonic()-301)):
             with self.assertRaises(BudgetExceeded):
                 budget.reserve_llm({'prompt':'test'})
         with self.assertRaises(BudgetExceeded):
-            Budget(tool_calls=20).reserve_tool()
+            Budget(tool_calls=30).reserve_tool()
 
     def test_outbound_redaction_and_record_replay_never_expose_key_or_call_network(self):
         saved = []
@@ -801,3 +801,68 @@ class FeedbackLoopTests(unittest.TestCase):
         view = strongest_errors({'evidence': evidence}, cap=1)
         self.assertEqual(view['error_spans'][0]['service'], 'zzz-callee')
         self.assertEqual(view['error_spans'][0]['origin_W'], 3)
+
+
+class SynthesisRuleTests(unittest.TestCase):
+    """PDF 7.1 step 5: a hypothesis supported by >=2 evidence of 2 source types and not refuted is concluded."""
+
+    def setUp(self):
+        self.payload = demo_request()
+        self.correlation = analyze_input(self.payload)
+        ev = self.correlation['evidence']
+        self.log = next(k for k, v in ev.items() if v['source'] == 'normalized_log_snapshot' and v.get('scope') == 'W' and v['service'] == 'payment')
+        self.metric = next(k for k, v in ev.items() if v['source'] == 'metric_sample' and v.get('scope') == 'W' and v['service'] == 'payment')
+        self.log2 = [k for k, v in ev.items() if v['source'] == 'normalized_log_snapshot' and v.get('scope') == 'W' and v['service'] == 'payment'][1]
+
+    def run_graph(self, coordinator, trace, logs, synth, repair=None):
+        seen = []
+        replies = {'coordinator': [coordinator], 'trace': [{'findings': trace}], 'logs_context': [{'findings': logs}],
+                   'synthesizer': [synth], 'synthesizer_repair': [repair or synth]}
+        calls = _scripted(replies, seen)
+        tools = SnapshotTools(self.correlation, self.payload, calls.budget, nullcontext, lambda *a: None)
+        return investigate(self.payload, self.correlation, calls, tools, lambda *a: None), seen
+
+    def hypothesis(self):
+        return {'hypotheses': [{'service': 'payment', 'mechanism': 'requests fail'}]}
+
+    def test_confirmed_hypothesis_is_concluded_when_synthesizer_leaves_root_null(self):
+        support = {'hypothesis_id': 'H1', 'verdict': 'supports', 'text': 'errors and metric', 'evidence_ids': [self.log, self.metric]}
+        report, seen = self.run_graph(self.hypothesis(), [], [support], dict(_NO_CONCLUSION))
+        roles = [role for role, _ in seen]
+        self.assertEqual(roles[-2:], ['synthesizer', 'synthesizer_repair'])
+        repair = json.loads(seen[-1][1][1]['content'])
+        self.assertIn('root_cause_missing_for_confirmed_hypothesis', json.dumps(repair['problems']))
+        synth = json.loads(seen[-2][1][1]['content'])
+        self.assertEqual(synth['confirmed_hypotheses'][0]['service'], 'payment')
+        self.assertEqual(report['root_cause']['service'], 'payment')
+        self.assertEqual(set(report['root_cause']['evidence_ids']), {self.log, self.metric})
+        self.assertIn('root_cause_from_confirmed_hypothesis', report['gaps'])
+
+    def test_refuted_or_single_source_hypothesis_is_not_forced(self):
+        cases = ([{'hypothesis_id': 'H1', 'verdict': 'refutes', 'text': 'no', 'evidence_ids': [self.metric]}],
+                 [])
+        for trace in cases:
+            support = {'hypothesis_id': 'H1', 'verdict': 'supports', 'text': 'logs only',
+                       'evidence_ids': [self.log] + ([self.metric] if trace else [self.log2])}
+            with self.subTest(refuted=bool(trace)):
+                report, seen = self.run_graph(self.hypothesis(), trace, [support], dict(_NO_CONCLUSION))
+                self.assertIsNone(report['root_cause'])
+                self.assertNotIn('synthesizer_repair', [role for role, _ in seen])
+
+    def test_coordinator_without_hypotheses_falls_back_to_b1_top_services(self):
+        support = {'hypothesis_id': 'H1', 'verdict': 'supports', 'text': 't', 'evidence_ids': []}
+        report, seen = self.run_graph({'findings': [{'text': 'wrong key'}]}, [support], [], dict(_NO_CONCLUSION))
+        trace_input = json.loads(seen[1][1][1]['content'])
+        self.assertEqual([h['service'] for h in trace_input['hypotheses']['hypotheses']], ['payment', 'checkout'])
+        self.assertIn('coordinator_hypotheses_missing_b1_used', report['gaps'])
+        self.assertNotIn('findings', seen[0][1][0]['content'])
+
+    def test_session_caps_fit_two_rounds(self):
+        Budget(tool_calls=29).reserve_tool()
+        with self.assertRaises(BudgetExceeded):
+            Budget(tool_calls=30).reserve_tool()
+        Budget(input_bytes=89_000).reserve_llm({'p': 'x'})
+        with self.assertRaises(BudgetExceeded):
+            Budget(input_bytes=90_000).reserve_llm({'p': 'x'})
+        with self.assertRaises(BudgetExceeded):
+            Budget(llm_calls=12).reserve_llm({'p': 'x'})
