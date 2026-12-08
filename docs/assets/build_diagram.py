@@ -14,7 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 W, H = 1900, 1210
 
-PAPER, INK, MUTED = "#FDFBF7", "#2D2D2D", "#5B5B5B"
+PAPER, INK, MUTED = "#FFFFFF", "#2D2D2D", "#5B5B5B"
 RED, BLUE, GREEN, VIOLET, ORANGE = "#E03E3E", "#2D5DA1", "#2E8B57", "#6D4AA8", "#C96A12"
 POSTIT = "#FFF4B8"
 
@@ -44,25 +44,22 @@ def text(x, y, s, size=20, color=INK, anchor="start", weight="normal", italic=Fa
             f'font-weight="{weight}"{style}>{escape(s)}</text>')
 
 
-def sketch_rect(x, y, w, h, stroke=INK, fill="#FFFFFF", r=10, width=2.2, dash=None) -> str:
+def sketch_rect(x, y, w, h, stroke=INK, fill="#FFFFFF", r=10, width=1.6, dash=None) -> str:
     d = f' stroke-dasharray="{dash}"' if dash else ""
     # Two slightly offset strokes give the pen-on-paper look; the filter wobbles the edges.
     return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{fill}" stroke="none"/>'
             f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="none" stroke="{stroke}" '
             f'stroke-width="{width}"{d} filter="url(#rough)"/>'
-            + ("" if dash else
-               f'<rect x="{x + 1.5}" y="{y - 1}" width="{w - 2}" height="{h + 1.5}" rx="{r + 2}" fill="none" '
-               f'stroke="{stroke}" stroke-width="0.9" opacity="0.55" filter="url(#rough2)"/>'))
+            )
 
 
 def box(x, y, w, h, title, lines=(), logos=(), stroke=INK, fill="#FFFFFF", title_size=21, tag=None) -> str:
     out = [sketch_rect(x, y, w, h, stroke, fill)]
-    lx = x + 12
-    for name in logos:
-        out.append(logo(name, lx, y + 11, 28))
-        lx += 34
-    tx = lx + (4 if logos else 2)
-    out.append(text(tx, y + 33, title, title_size, INK, weight="bold"))
+    lx = x + w - 12
+    for name in reversed(logos):
+        lx -= 40
+        out.append(logo(name, lx, y + 10, 38))
+    out.append(text(x + 14, y + 33, title, title_size, INK, weight="bold"))
     for i, line in enumerate(lines):
         out.append(text(x + 14, y + 60 + i * 22, line, 17, MUTED))
     if tag:
@@ -76,9 +73,15 @@ def frame(x, y, w, h, label, color) -> str:
             + text(x + 30, y + 6, label, 22, color, weight="bold"))
 
 
-def badge(x, y, label, color) -> str:
-    return (f'<circle cx="{x}" cy="{y}" r="17" fill="{color}" stroke="{INK}" stroke-width="1.6" filter="url(#rough)"/>'
-            + text(x, y + 6, label, 15, "#FFFFFF", "middle", "bold"))
+def badge(x, y, label, color, anchor="middle") -> str:
+    """Inline arrow label like "(D1) tạo điều tra"; "|" splits it into lines."""
+    lines = label.split("|")
+    width = max(len(line) for line in lines) * 7.4 + 14
+    left = {"middle": x - width / 2, "start": x - 7, "end": x - width + 7}[anchor]
+    out = [f'<rect x="{left:.1f}" y="{y - 14}" width="{width:.1f}" height="{20 * len(lines) + 6}" rx="5" '
+           f'fill="#FFFFFF" fill-opacity="0.94"/>']
+    out += [text(x, y + 4 + 20 * i, line, 16, color, anchor) for i, line in enumerate(lines)]
+    return "".join(out)
 
 
 def arrow(d, color=INK, width=2.4, dash=None, marker="arrow") -> str:
@@ -187,24 +190,24 @@ def build() -> str:
 
     # ── Numbered request flow D1…D9
     flow = [
-        arrow("M362,745 L446,745", BLUE), badge(404, 723, "D1", BLUE),
-        arrow("M752,745 L836,745", BLUE), badge(794, 723, "D2", BLUE),
-        arrow("M1010,824 L1010,896", BLUE), badge(1032, 860, "D3", BLUE),
+        arrow("M362,745 L446,745", BLUE), badge(404, 772, "(D1)|tạo điều tra", BLUE),
+        arrow("M752,745 L836,745", BLUE), badge(794, 772, "(D2)|xếp hàng", BLUE),
+        arrow("M1010,824 L1010,896", BLUE), badge(1022, 856, "(D3) worker nhận việc", BLUE, "start"),
         # worker -> capture (live) : long arrow up the middle
-        arrow("M1182,940 C1225,900 1228,610 1195,236", ORANGE, width=2.6), badge(1222, 760, "D4", ORANGE),
-        badge(800, 300, "D5", ORANGE),
-        badge(1050, 356, "D6", GREEN),
-        badge(1222, 470, "D7", GREEN),
-        badge(1440, 236, "D8", VIOLET),
-        arrow("M838,960 L754,960", BLUE), badge(796, 982, "D9", BLUE),
-        arrow("M450,935 C400,880 300,860 260,826", BLUE), badge(392, 868, "D10", BLUE),
+        arrow("M1182,940 C1225,900 1228,610 1195,236", ORANGE, width=2.6), badge(1222, 760, "(D4) gọi|capture_live", ORANGE),
+        badge(800, 590, "(D5) đọc telemetry chỉ đọc", ORANGE),
+        badge(1028, 356, "(D6) B0/B1 xếp hạng", GREEN, "start"),
+        badge(1160, 598, "(D7) Top-5", GREEN),
+        badge(1422, 236, "(D8) vòng agent", VIOLET, "start"),
+        arrow("M838,960 L754,960", BLUE), badge(796, 990, "(D9)|lưu", BLUE),
+        arrow("M450,935 C400,880 300,860 260,826", BLUE), badge(380, 872, "(D10) đọc báo cáo", BLUE),
     ]
     s.extend(flow)
 
     # Experiment path E1…E3 (dashed red)
     s.extend([
-        badge(52, 140, "E1", RED),
-        arrow("M1187,300 C1236,330 1236,620 1272,700", RED, dash="7 6"), badge(1240, 612, "E2", RED),
+        badge(234, 248, "(E1) inject.py bật cờ lỗi", RED, "start"),
+        arrow("M1187,300 C1236,330 1236,620 1272,700", RED, dash="7 6"), badge(1236, 612, "(E2)|export", RED),
     ])
 
     # Legend
@@ -223,7 +226,7 @@ def build() -> str:
 <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#E7E1D4"/></pattern>
 {markers}
 </defs>
-<rect width="{W}" height="{H}" fill="{PAPER}"/><rect width="{W}" height="{H}" fill="url(#dots)"/>
+<rect width="{W}" height="{H}" fill="{PAPER}"/>
 {body}
 </svg>
 '''
