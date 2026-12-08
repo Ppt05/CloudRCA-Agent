@@ -149,6 +149,47 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(replay.ask('test',messages),expected)
             self.assertEqual(replay.budget.llm_calls,2)
 
+    def test_groq_429_waits_for_reported_reset_then_succeeds(self):
+        saved = []
+        ok = httpx.Response(200, json={'choices': [{'message': {'role': 'assistant', 'content': '{}'}}]})
+        replies = [httpx.Response(429, headers={'retry-after': '7'}),
+                   httpx.Response(429, headers={'x-ratelimit-reset-tokens': '1m2.5s'}), ok]
+        calls = ModelCalls(Settings(groq_api_key=SecretStr('synthetic-key')), Budget(limit_s=900), nullcontext,
+                           lambda *args: saved.append(args[4]))
+        with patch('backend.llm._request', side_effect=replies), patch('backend.llm.time.sleep') as sleep:
+            self.assertEqual(calls.ask('test', [{'role': 'user', 'content': 'test'}]), {'role': 'assistant', 'content': '{}'})
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [7.0, 60.0])  # second capped at 60 s
+        self.assertEqual(calls.budget.llm_calls, 1)  # waits are released from the call budget
+        self.assertEqual(calls.budget.rate_limit_waits, 2)
+        self.assertEqual(saved, [None])
+
+    def test_groq_429_more_than_four_times_is_quota_exhausted(self):
+        calls = ModelCalls(Settings(groq_api_key=SecretStr('synthetic-key')), Budget(limit_s=900), nullcontext,
+                           lambda *args: None)
+        with patch('backend.llm._request', side_effect=[httpx.Response(429, headers={'retry-after': '1'})] * 5) as network, \
+                patch('backend.llm.time.sleep'):
+            with self.assertRaisesRegex(ProviderUnavailable, 'quota_exhausted'):
+                calls.ask('test', [{'role': 'user', 'content': 'test'}])
+        self.assertEqual(network.call_count, 5)
+
+    def test_payment_required_and_non_groq_429_do_not_wait(self):
+        for provider_settings, role, code in (
+                (Settings(groq_api_key=SecretStr('synthetic-groq')), 'test', 402),
+                (Settings(groq_api_key=SecretStr('synthetic-groq'), gemini_api_key=SecretStr('synthetic-gemini'),
+                          gemini_model='gemini-4-hydrogen'), 'coordinator', 429)):
+            with patch('backend.llm._request', side_effect=[httpx.Response(code, headers={'retry-after': '1'})]) as network, \
+                    patch('backend.llm.time.sleep') as sleep:
+                with self.assertRaises(ProviderUnavailable):
+                    ModelCalls(provider_settings, Budget(), nullcontext, lambda *args: None).ask(role, [{'role': 'user', 'content': 't'}])
+            self.assertEqual(network.call_count, 1)
+            sleep.assert_not_called()
+
+    def test_session_seconds_env_overrides_default(self):
+        with patch.dict('os.environ', {'CLOUDRCA_SESSION_SECONDS': '900'}):
+            self.assertEqual(Budget().limit_s, 900.0)
+        with patch.dict('os.environ', {'CLOUDRCA_SESSION_SECONDS': ''}):
+            self.assertEqual(Budget().limit_s, 300.0)
+
     def test_cancellation_gate_prevents_network_and_tool_start(self):
         def cancelled():
             raise AnalysisCancelled()
@@ -236,6 +277,8 @@ class AgentTests(unittest.TestCase):
                             gemini_api_key=SecretStr('synthetic-gemini'), gemini_model='gemini-4-hydrogen')
         for provider in ('gemini', 'groq', 'openrouter'):
             for status, reason in ((429, 'quota_exhausted'), (402, 'payment_required')):
+                if provider == 'groq' and status == 429:
+                    continue  # groq 429 now waits for its reset window: see test_groq_429_* tests
                 with self.subTest(provider=provider, status=status):
                     budget, saved, events = Budget(), [], []
                     calls = ModelCalls(settings, budget, nullcontext, lambda *args: saved.append(args))

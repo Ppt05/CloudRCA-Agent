@@ -13,8 +13,10 @@ kubectl --context $ctx -n depgraph-lab get svc   # xác nhận tên service củ
 
 Mở 3 cửa sổ PowerShell riêng cho port-forward. Đổi tên service nếu lệnh `get svc` ở trên cho tên khác.
 
+Trên `depgraph-lab`, service Jaeger tên là `jaeger` (không phải `jaeger-query`).
+
 ```powershell
-kubectl --context $ctx -n depgraph-lab port-forward svc/jaeger-query 16686:16686
+kubectl --context $ctx -n depgraph-lab port-forward svc/jaeger 16686:16686
 kubectl --context $ctx -n depgraph-lab port-forward svc/opensearch 9200:9200
 kubectl --context $ctx -n depgraph-lab port-forward svc/prometheus 9090:9090
 ```
@@ -77,6 +79,16 @@ Thứ tự chạy, mỗi ca khoảng 41 phút, tổng khoảng 4 giờ:
 6. paymentUnreachable (test)
 
 ## 2. Dev → khóa → test
+
+`eval.run` chỉ đọc key LLM khi có `CLOUDRCA_ENV_FILE`. Thực nghiệm bắt buộc dùng profile `single_groq` (D-02). Đặt hai biến này một lần trong cửa sổ PowerShell:
+
+```powershell
+$env:CLOUDRCA_ENV_FILE = (Resolve-Path .env).Path
+$env:CLOUDRCA_LLM_PROFILE = "single_groq"
+```
+
+- Groq gói miễn phí giới hạn 8.000 token mỗi phút. Khi gặp 429, mỗi lượt gọi chờ theo `retry-after` hoặc `x-ratelimit-reset-tokens`, tối đa 60 giây mỗi lần và 4 lần. Lượt chờ không tính vào trần 12 lượt gọi.
+- Một phiên eval có trần 900 giây; muốn đổi thì đặt `CLOUDRCA_SESSION_SECONDS`. App vẫn giữ trần 300 giây.
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m eval.run --split dev --configs B0,B1,B2,Full     # 8 dòng

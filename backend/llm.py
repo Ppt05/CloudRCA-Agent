@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 import asyncio
 from hashlib import sha256
 import json
+import os
 import re
 import time
 
@@ -56,17 +57,54 @@ def _request(url, *, headers, json, timeout):
     return asyncio.run(send())
 
 
+GROQ_429_WAITS = 4  # rate-limit waits allowed per call
+GROQ_429_MAX_WAIT_S = 60.0
+
+
+def _duration_s(text):
+    """Groq reset headers such as '5.1s', '1m2.3s' or '450ms' to seconds; None if unreadable."""
+    match = re.fullmatch(r"(?:(\d+(?:\.\d+)?)m(?!s))?(?:(\d+(?:\.\d+)?)s)?(?:(\d+(?:\.\d+)?)ms)?", (text or "").strip())
+    if not match or not any(match.groups()):
+        return None
+    minutes, seconds, millis = (float(group or 0) for group in match.groups())
+    return minutes * 60 + seconds + millis / 1000
+
+
+def _rate_limit_delay(headers, waits):
+    try:
+        retry_after = float(headers.get("retry-after", ""))
+    except ValueError:
+        retry_after = None
+    reset = retry_after if retry_after is not None else _duration_s(headers.get("x-ratelimit-reset-tokens"))
+    return min(GROQ_429_MAX_WAIT_S, max(1.0, reset if reset is not None else 2.0 ** (waits + 1)))
+
+
+def _session_seconds():
+    try:
+        return float(os.environ.get("CLOUDRCA_SESSION_SECONDS", "") or 300)
+    except ValueError:
+        return 300.0
+
+
 @dataclass
 class Budget:
     llm_calls: int = 0
     tool_calls: int = 0
     input_bytes: int = 0
     openrouter_calls: int = 0
+    rate_limit_waits: int = 0
+    # Wall-clock cap for one session; CLOUDRCA_SESSION_SECONDS overrides the 300 s default.
+    limit_s: float = field(default_factory=_session_seconds)
     started: float = field(default_factory=time.monotonic)
 
     def check(self):
-        if time.monotonic() - self.started >= 300:
+        if time.monotonic() - self.started >= self.limit_s:
             raise BudgetExceeded("time_budget_exhausted")
+
+    def release_llm(self, request):
+        """Undo reserve_llm for a groq request the provider rejected with 429 before doing any work."""
+        self.llm_calls -= 1
+        self.input_bytes -= len(json.dumps(request, ensure_ascii=False).encode())
 
     def reserve_llm(self, request, provider="groq"):
         self.check()
@@ -159,10 +197,12 @@ class ModelCalls:
             raise ProviderUnavailable("credential_in_input_rejected")
         if _LABEL.search(wire):
             raise ProviderUnavailable("label_in_outbound_identity_rejected")
-        for attempt in range(attempts):
+        attempt, waits = 0, 0
+        while attempt < attempts:
+            rate_wait = None
             with self.gate():
                 self.budget.reserve_llm(request, provider)
-                remaining = max(0.1, 300 - (time.monotonic() - self.budget.started))
+                remaining = max(0.1, self.budget.limit_s - (time.monotonic() - self.budget.started))
                 try:
                     response = _request(url,
                                           headers={"Authorization": "Bearer " + key}, json=request,
@@ -203,6 +243,14 @@ class ModelCalls:
                                 error += "_" + provider_code
                         except ValueError:
                             pass
+                    # Groq's free tier allows ~8k tokens/minute, so one Full session hits 429 between
+                    # roles. Wait for the window it reports (bounded) instead of ending the session; the
+                    # rejected request is released from the call/byte budget. Other providers and 402 stop.
+                    if code == 429 and provider == "groq" and waits < GROQ_429_WAITS:
+                        rate_wait = _rate_limit_delay(response.headers, waits)
+                        self.budget.release_llm(request)
+                        waits += 1
+                        self.budget.rate_limit_waits += 1
                     # Stop live calls on quota/payment errors; legacy replay may retain old retries.
                     retry = code >= 500
                     retry = retry or error == "groq_http_400_json_validate_failed"
@@ -213,11 +261,19 @@ class ModelCalls:
                 except (httpx.HTTPError, TimeoutError):
                     error, retry = provider + "_connection_or_timeout", True
                     delay = 2 ** attempt
-                usage = {"request_max_tokens": request["max_tokens"]} if provider == "gemini" else {}
-                self.save(role, digest, None, usage, error, provider, model)
+                if rate_wait is None:
+                    usage = {"request_max_tokens": request["max_tokens"]} if provider == "gemini" else {}
+                    self.save(role, digest, None, usage, error, provider, model)
+            if rate_wait is not None:
+                if rate_wait > self.budget.limit_s - (time.monotonic() - self.budget.started):
+                    self.save(role, digest, None, {}, "quota_exhausted", provider, model)
+                    raise ProviderUnavailable("quota_exhausted")
+                time.sleep(rate_wait)
+                continue  # same attempt: a rate-limit wait is not a failed try
             if not retry or attempt == attempts - 1:
                 raise ProviderUnavailable(error)
-            if delay > 300 - (time.monotonic() - self.budget.started):
+            if delay > self.budget.limit_s - (time.monotonic() - self.budget.started):
                 raise ProviderUnavailable(error)
             time.sleep(delay)
+            attempt += 1
         raise ProviderUnavailable(provider + "_unavailable")
