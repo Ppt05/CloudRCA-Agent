@@ -158,8 +158,9 @@ def _error_paths(spans, cap=TRACE_SPAN_CAP):
     return sorted(chosen, key=lambda row: (row.get("start_time_us", 0), row["evidence_id"]))[:cap]
 
 
-def build_overview(correlation, payload, limit=10):
-    """B1 summary for the coordinator: ranked services first, then by partial score, at most ten."""
+def build_overview(correlation, payload, limit=5, ids=2):
+    """B1 summary for the coordinator: ranked services first, then by partial score, at most five.
+    Kept small: Groq's free tier rejects any single request above 8K tokens."""
     rows = {row["service"]: row for row in correlation["b1"]["services"]}
     order = [item["service"] for item in correlation["b1"]["ranking"] if item["service"] in rows]
     order += [name for name, _ in sorted(((name, row) for name, row in rows.items() if name not in order),
@@ -167,11 +168,111 @@ def build_overview(correlation, payload, limit=10):
     return {"services": [{"service": name, "score": rows[name].get("score"),
                           "partial_score": rows[name].get("partial_score"),
                           "components": {part_name: {"raw_value": part["raw_value"], "missing_reason": part["missing_reason"],
-                                                     "evidence_ids": part["evidence_ids"][:5]}
+                                                     "evidence_ids": part["evidence_ids"][:ids]}
                                          for part_name, part in rows[name]["components"].items()}}
                          for name in order[:limit]],
-            "ranking": correlation["b1"]["ranking"], "gaps": summarize_gaps(correlation["gaps"]),
+            "ranking": [{key: item.get(key) for key in ("service", "score", "rank")}
+                        for item in correlation["b1"]["ranking"][:limit]],
+            "gaps": summarize_gaps(correlation["gaps"]),
             "origin": payload.data_origin}
+
+
+# Condensed agent views. Tool outputs stay as they are (capped at 30-120 items); each agent is
+# sent only a short, error-first slice so one request stays near 4K tokens and a session under 60 kB.
+VIEW_TRACES, VIEW_SPANS, VIEW_EDGES, VIEW_LOGS, VIEW_TEMPLATES, VIEW_EVENTS, TEXT_CAP = 5, 15, 8, 12, 8, 10, 200
+_ERROR_WORDS = ("error", "fail", "exception", "timeout", "refused", "unavailable", "invalid")
+_SPAN_TAG_WORDS = ("error", "status", "exception")
+
+
+def _cut(value, cap=TEXT_CAP):
+    return value[:cap] if isinstance(value, str) else value
+
+
+def _view(result, items, **extra):
+    """Keep the tool's error/total/gaps fields so agents still see truncation and missing data."""
+    if "error" in result:
+        return {"error": result["error"]}
+    return {"items": items, "total": result.get("total", len(items)), "shown": len(items),
+            **{key: result[key] for key in ("gaps",) if key in result}, **extra}
+
+
+def brief_traces(result, cap=VIEW_TRACES):
+    return _view(result, [{**item, "evidence_ids": item.get("evidence_ids", [])[:2]}
+                          for item in result.get("items", [])[:cap]])
+
+
+def brief_dependencies(result, services, cap=VIEW_EDGES):
+    """Edges touching the hypothesis services (all edges when none), one citable span each."""
+    edges = [edge for edge in result.get("items", []) if not services or {edge["caller"], edge["callee"]} & set(services)]
+    items = [{"caller": edge["caller"], "callee": edge["callee"], "observed_calls": len(edge.get("evidence", [])),
+              "evidence_ids": [f"ev:span:{ref['trace_id']}/{ref['span_id']}" for ref in edge.get("evidence", [])[:1]]}
+             for edge in edges[:cap]]
+    return _view(result, items)
+
+
+def brief_spans(result, cap=VIEW_SPANS):
+    """Error spans first, then their ancestors (get_trace returns error paths); status tags only."""
+    spans = result.get("items", [])
+    chosen = sorted(spans, key=lambda row: not row.get("error_marked"))
+    items = [{"evidence_id": row.get("evidence_id"), "service": row.get("service"),
+              "operation_name": _cut(row.get("operation_name")), "duration_us": row.get("duration_us"),
+              "self_time_us": row.get("self_time_us"), "error_marked": bool(row.get("error_marked")),
+              "tags": {tag["key"]: _cut(tag.get("value")) for tag in row.get("tags", [])
+                       if any(word in str(tag.get("key", "")).lower() for word in _SPAN_TAG_WORDS)}}
+             for row in chosen[:cap]]
+    return _view(result, items, error_spans=sum(bool(row.get("error_marked")) for row in spans))
+
+
+def _error_like(row):
+    severity = str(row.get("severity") or "").lower()
+    body = str(row.get("body") or "").lower()
+    return row.get("exception_type") is not None or severity.startswith(("warn", "err", "crit", "fatal")) \
+        or any(word in body for word in _ERROR_WORDS)
+
+
+def brief_logs(result, cap=VIEW_LOGS):
+    """Error-like logs first, one per (service, message), bodies cut to 200 characters."""
+    rows = sorted(result.get("items", []), key=lambda row: (not _error_like(row), row.get("scope") != "W"))
+    seen, items = set(), []
+    for row in rows:
+        key = (row.get("service"), str(row.get("body") or "")[:80])
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append({"evidence_id": row.get("evidence_id"), "service": row.get("service"), "scope": row.get("scope"),
+                      "severity": row.get("severity"), "body": _cut(row.get("body")),
+                      "exception_type": row.get("exception_type")})
+        if len(items) == cap:
+            break
+    return _view(result, items, error_like=sum(_error_like(row) for row in result.get("items", [])))
+
+
+def brief_templates(result, cap=VIEW_TEMPLATES):
+    rows = sorted(result.get("items", []), key=lambda row: -len(row.get("lineage", [])))
+    return _view(result, [{"evidence_id": row.get("evidence_id"), "service": row.get("service"),
+                           "occurrences": len(row.get("lineage", []))} for row in rows[:cap]])
+
+
+def brief_metric(result):
+    """Mean/max per scope (B vs W) with the peak W sample as the citable ID."""
+    view = {}
+    for scope in ("B", "W"):
+        rows = [row for row in result.get("items", []) if row.get("scope") == scope and isinstance(row.get("value"), (int, float))]
+        if rows:
+            peak = max(rows, key=lambda row: row["value"])
+            view[scope] = {"samples": len(rows), "mean": sum(row["value"] for row in rows) / len(rows),
+                           "max": peak["value"], "evidence_ids": [peak.get("evidence_id")]}
+    if "error" in result:
+        return {"error": result["error"]}
+    first = next(iter(result.get("items", [])), {})
+    return {"resource": first.get("resource"), "service": first.get("service"), "unit": first.get("unit"),
+            "total": result.get("total", 0), "by_scope": view}
+
+
+def brief_events(result, cap=VIEW_EVENTS):
+    return _view(result, [{key: _cut(value) for key, value in row.items() if key in
+                           ("evidence_id", "service", "scope", "reason", "message", "type", "kind", "name")}
+                          for row in result.get("items", [])[:cap]])
 
 
 def summarize_gaps(gaps):
@@ -286,17 +387,23 @@ def investigate(payload, correlation, calls, tools, event):
         found = tools.call("find_traces", {"service": targets[0], "only_errors": True} if targets else {"only_errors": True}, TRACE_TOOLS)
         if not found.get("items"):
             found = tools.call("find_traces", {}, TRACE_TOOLS)
-        observations = {"traces": found, "dependencies": tools.call("get_service_dependencies", {}, TRACE_TOOLS)}
+        observations = {"traces": brief_traces(found),
+                        "dependencies": brief_dependencies(tools.call("get_service_dependencies", {}, TRACE_TOOLS), targets)}
         if found.get("items"):
-            observations["trace"] = tools.call("get_trace", {"trace_id": found["items"][0]["trace_id"]}, TRACE_TOOLS)
+            observations["trace"] = brief_spans(tools.call("get_trace", {"trace_id": found["items"][0]["trace_id"]}, TRACE_TOOLS))
         return {"trace": ask_json("trace", 'Verify hypotheses from these read-only trace observations. Return {"findings":[{"hypothesis_id":"H1","verdict":"supports|refutes|inconclusive","text":"...","evidence_ids":[]}]}.',
                                   {"hypotheses": state["hypotheses"], "observations": observations})}
 
     def context(state):
         scope = {"start": payload.baseline[0] if payload.baseline else payload.window[0], "end": payload.window[1]}
-        observations = {name: tools.call(name, scope if name != "get_k8s_context" else {}, CONTEXT_TOOLS)
-                        for name in ("search_logs", "get_log_templates", "get_k8s_context", "get_k8s_events")}
-        observations["metrics"] = [tools.call("query_metric", {**scope, "metric_key": resource}, CONTEXT_TOOLS)
+        # Scope logs and metrics to the leading in-scope hypothesis; the unscoped first page is mostly collector noise.
+        targets = [item["service"] for item in state["hypotheses"]["hypotheses"] if item["service"] in services]
+        scoped = {**scope, "service": targets[0]} if targets else scope
+        observations = {"search_logs": brief_logs(tools.call("search_logs", scoped, CONTEXT_TOOLS)),
+                        "get_log_templates": brief_templates(tools.call("get_log_templates", scoped, CONTEXT_TOOLS)),
+                        "get_k8s_context": tools.call("get_k8s_context", {}, CONTEXT_TOOLS),
+                        "get_k8s_events": brief_events(tools.call("get_k8s_events", scope, CONTEXT_TOOLS))}
+        observations["metrics"] = [brief_metric(tools.call("query_metric", {**scoped, "metric_key": resource}, CONTEXT_TOOLS))
                                    for resource in ("cpu", "memory")]
         return {"context": ask_json("logs_context", 'Verify hypotheses from these read-only observations. Return {"findings":[{"hypothesis_id":"H1","verdict":"supports|refutes|inconclusive","text":"...","evidence_ids":[]}]}.',
                                     {"hypotheses": state["hypotheses"], "observations": observations})}

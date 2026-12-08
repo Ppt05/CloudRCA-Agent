@@ -441,7 +441,7 @@ class PayloadBoundTests(unittest.TestCase):
         wire += json.dumps(tools.call('find_traces', {}, ALL_TOOLS))
         self.assertNotIn('process_tags', wire)
 
-    def test_overview_limited_to_top10(self):
+    def test_overview_limited_to_top5(self):
         from backend.agents import build_overview
         rows = [{'service': f's{i:02d}', 'score': None, 'partial_score': i / 100,
                  'components': {'E_own': {'raw_value': 1, 'missing_reason': None, 'evidence_ids': []}}}
@@ -450,7 +450,7 @@ class PayloadBoundTests(unittest.TestCase):
                        'gaps': []}
         overview = build_overview(correlation, demo_request())
         names = [row['service'] for row in overview['services']]
-        self.assertEqual(len(names), 10)
+        self.assertEqual(len(names), 5)
         self.assertEqual(names[:3], ['s14', 's13', 's12'])
 
     def test_overview_gaps_are_counted_not_listed(self):
@@ -488,3 +488,115 @@ class PayloadBoundTests(unittest.TestCase):
         self.assertIn(cited, allowed)
         self.assertLess(len(allowed), len(registry))
         self.assertTrue(set(allowed) <= {cited} | set(seen['synthesizer']['checked_evidence']))
+
+
+class _BigTools:
+    """Live-sized tool outputs (caps of SnapshotTools) to bound what each agent is sent."""
+
+    def __init__(self, budget):
+        self.budget, self.services = budget, {f's{i:02d}' for i in range(15)} | {'payment'}
+
+    def call(self, name, arguments, allowed):
+        self.budget.reserve_tool()
+        long = 'x' * 400
+        span = lambda t, s: f'ev:span:{t:032x}/{s:016x}'
+        if name == 'find_traces':
+            items = [{'trace_id': f'{t:032x}', 'span_count': 48, 'error_span_count': 7,
+                      'evidence_ids': [span(t, s) for s in range(5)]} for t in range(50)]
+        elif name == 'get_service_dependencies':
+            items = [{'caller': f's{i:02d}', 'callee': 'payment' if i == 0 else f's{i + 1:02d}',
+                      'evidence': [{'trace_id': f'{t:032x}', 'span_id': f'{t:016x}', 'parent_span_id': 'p'} for t in range(50)]}
+                     for i in range(14)]
+        elif name == 'get_trace':
+            items = [{'evidence_id': span(0, s), 'trace_id': f'{0:032x}', 'span_id': f'{s:016x}', 'service': 'payment',
+                      'operation_name': 'charge', 'start_time_us': s, 'duration_us': 100, 'self_time_us': 10,
+                      'error_marked': s % 7 == 0, 'child_evidence_ids': [span(0, s + 1)], 'source': 'jaeger_snapshot',
+                      'scope': 'W', 'tags': [{'key': f'k{k}', 'type': 'string', 'value': long} for k in range(25)]
+                      + [{'key': 'otel.status_description', 'type': 'string', 'value': 'Invalid token'}]}
+                     for s in range(50)]
+        elif name == 'search_logs':
+            items = [{'evidence_id': f'ev:log:i/{n}', 'source': 'normalized_log_snapshot', 'service': 'payment',
+                      'scope': 'W', 'severity': 'info', 'body': 'routine ' + long * 2, 'timestamp_us': n,
+                      'trace_id': None, 'span_id': None, 'exception_type': None, 'index': 'i', 'doc_id': str(n)}
+                     for n in range(49)]
+            items.append({**items[0], 'evidence_id': 'ev:log:i/err', 'severity': 'warn',
+                          'body': 'Payment request failed. Invalid token. ' + long})
+        elif name == 'get_log_templates':
+            items = [{'evidence_id': f'ev:tpl:{n}', 'source': 'drain3_template', 'service': 'payment',
+                      'template_sha256': 'f' * 64, 'lineage': [f'ev:log:i/{k}' for k in range(60)]} for n in range(30)]
+        elif name == 'query_metric':
+            items = [{'evidence_id': f'ev:metric:{arguments.get("metric_key")}@{n}', 'source': 'metric_sample',
+                      'service': 'payment', 'resource': arguments.get('metric_key'), 'unit': 'cores',
+                      'scope': 'W' if n % 2 else 'B', 'timestamp_us': n, 'value': float(n), 'query_key': 'q'}
+                     for n in range(120)]
+        elif name == 'get_k8s_events':
+            items = [{'evidence_id': f'ev:k8s:{n}', 'source': 'kubernetes_event', 'reason': 'BackOff',
+                      'message': long, 'service': 'payment', 'scope': 'W', 'uid': 'u'} for n in range(50)]
+        elif name == 'get_evidence':
+            return {'evidence_id': arguments['evidence_id'], 'source': 'jaeger_snapshot', 'scope': 'W'}
+        else:
+            return {'items': [], 'total': 0, 'truncated': False, 'gaps': ['none']}
+        return {'items': items, 'total': len(items) * 10, 'truncated': True}
+
+
+class RequestSizeTests(unittest.TestCase):
+    """Groq free tier rejects any request over 8K tokens (HTTP 413); each agent request stays small."""
+
+    def big_correlation(self):
+        components = {part: {'raw_value': 1.0, 'missing_reason': None,
+                             'evidence_ids': [f'ev:span:{n:032x}/{n:016x}' for n in range(50)]}
+                      for part in ('E_own', 'L_self', 'G_log', 'K_k8s', 'M_res', 'P_prop')}
+        rows = [{'service': f's{i:02d}', 'score': 1 - i / 20, 'partial_score': None, 'components': components}
+                for i in range(15)]
+        return {'b1': {'services': rows, 'ranking': [{'service': row['service'], 'score': row['score'],
+                                                       'rank': i + 1} for i, row in enumerate(rows)]},
+                'gaps': [{'reason': 'r'}], 'evidence': {}}
+
+    def run_investigation(self):
+        sent = {}
+
+        class Calls:
+            budget = Budget(limit_s=900)
+
+            def ask(self, role, messages, **kwargs):
+                self.budget.reserve_llm({'messages': messages})
+                sent[role] = messages
+                replies = {'coordinator': {'hypotheses': [{'service': 'payment', 'mechanism': 'errors'}]},
+                           'synthesizer': {'summary': {'text': 's', 'evidence_ids': []}, 'root_cause': None,
+                                           'propagation': [], 'alternatives': [], 'gaps': [], 'next_steps': []}}
+                return {'content': json.dumps(replies.get(role, {'findings': []}))}
+        calls = Calls()
+        report = investigate(demo_request(), self.big_correlation(), calls, _BigTools(calls.budget), lambda *a: None)
+        return report, sent
+
+    def test_each_agent_request_under_15kb_and_session_under_60kb(self):
+        report, sent = self.run_investigation()
+        self.assertIsNone(report.get('incomplete_reason'))
+        sizes = {role: len(json.dumps(messages, ensure_ascii=False).encode()) for role, messages in sent.items()}
+        self.assertEqual(set(sizes), {'coordinator', 'trace', 'logs_context', 'synthesizer'})
+        for role, size in sizes.items():
+            self.assertLess(size, 15_000, role)
+        self.assertLess(sum(sizes.values()), 60_000)
+
+    def test_overview_top5_with_two_evidence_ids(self):
+        from backend.agents import build_overview
+        overview = build_overview(self.big_correlation(), demo_request())
+        self.assertEqual([row['service'] for row in overview['services']], ['s00', 's01', 's02', 's03', 's04'])
+        self.assertTrue(all(len(part['evidence_ids']) <= 2 for row in overview['services']
+                            for part in row['components'].values()))
+        self.assertEqual(len(overview['ranking']), 5)
+
+    def test_condensed_views_keep_error_signal_and_citable_ids(self):
+        _, sent = self.run_investigation()
+        trace = json.loads(sent['trace'][1]['content'])['observations']
+        self.assertLessEqual(len(trace['traces']['items']), 5)
+        self.assertTrue(all(len(item['evidence_ids']) <= 2 for item in trace['traces']['items']))
+        self.assertLessEqual(len(trace['trace']['items']), 15)
+        self.assertTrue(trace['trace']['items'][0]['error_marked'])
+        self.assertIn('Invalid token', json.dumps(trace['trace']))
+        self.assertTrue(all('payment' in (edge['caller'], edge['callee']) for edge in trace['dependencies']['items']))
+        logs = json.loads(sent['logs_context'][1]['content'])['observations']
+        self.assertEqual(logs['search_logs']['items'][0]['evidence_id'], 'ev:log:i/err')
+        self.assertLessEqual(len(logs['search_logs']['items']), 12)
+        self.assertTrue(all(len(item['body']) <= 200 for item in logs['search_logs']['items']))
+        self.assertTrue(all(set(view['by_scope']) == {'B', 'W'} for view in logs['metrics']))
