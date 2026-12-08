@@ -784,3 +784,32 @@ Kế hoạch: [plans/2026-12-08-experiment-live-results.md](superpowers/plans/20
 
 **Bước tiếp theo:** chạy lại 2 ca dev bằng inject mới. Ca sau cách lúc tắt ca trước ít nhất 22 phút. Sau đó chạy `eval.run --split dev`.
 
+## 08/12/2026: 2 ca dev có lỗi thật; Full chưa chạy được trên Groq miễn phí
+
+**Thu dữ liệu (inject ghi file cờ trong pod, đã xác nhận lỗi có thật):**
+- paymentFailure: bật 04:46:37, tắt 04:57:48 (giờ VN).
+  - Sau 3 phút thấy 6 span lỗi ở payment. Toàn bộ W có 18 span lỗi ở payment, B có 0.
+  - `valid=true`. Có 860 trace, 4883 log, 6720 điểm metric. Gap `logs_truncated`.
+- adHighCpu: bật 11:35:27, tắt 11:46:35. Lần hẹn 05:20 không chạy vì tác vụ nền bị dừng, nhiều khả năng do máy ngủ; cờ vẫn off suốt lúc đó.
+  - CPU của ad tăng từ 0,002 lên 1,73 core.
+  - `valid=true`, có cảnh báo `baseline_contains_errors` (ad có 1 span lỗi trong B). Có 880 trace, 4828 log, 6720 điểm metric.
+- Sau mỗi ca đều đọc lại file cờ trong pod và ConfigMap: cả 6 cờ off.
+
+**Đánh giá dev** (`single_groq`, openai/gpt-oss-120b, CLOUDRCA_ENV_FILE=.env):
+
+| Cấu hình | paymentFailure | adHighCpu |
+|---|---|---|
+| B0 | hạng 3 (top-3: checkout, frontend, payment) | hạng 3 (top-3: email, shipping, ad) |
+| B1 | hạng 1 (top-3: payment, shipping, product-catalog) | hạng 1 (top-3: ad, email, shipping) |
+| B2 | hạng 3 (top-3: kafka, checkout, payment), root = kafka, độ tin cậy thấp, 6968 token | hạng 2 (top-3: kafka, ad, otel-collector), 5587 token |
+
+- B2 không ổn định giữa các lần chạy. Ở lượt trước, paymentFailure ra hạng 1 và adHighCpu ra hạng 5, dù temperature = 0.
+- Full KHÔNG có kết quả thật. Hàng Full trong `datasets/results` là thứ hạng B1 lấy làm dự phòng (`full_fallback=true`), không được dùng.
+
+**Vì sao Full không chạy được:**
+- paymentFailure: coordinator thành công (7386 token prompt, 426 token trả lời, 17,5 KB). Trace agent gọi 3 tool xong, nhưng request của nó vượt phần còn lại của trần 60 KB, nên dừng với `llm_or_input_budget_exhausted`.
+- adHighCpu: request của coordinator khoảng 17,9 KB, tức khoảng 7,5k token prompt cộng 800 token trả lời, vượt giới hạn 8.000 token/phút của Groq miễn phí. Groq trả 413 cho riêng request này. Chờ khi gặp 429 không giải quyết được trường hợp này.
+- Đã sửa trước đó: danh sách gap gửi cho coordinator nặng 546 KB, nay đã thu gọn thành bảng đếm. Groq 429 nay tự chờ. Trần thời gian của eval là 900 giây.
+
+**Cần quyết định trước khi chạy Full (chưa freeze):** hoặc thu gọn dữ liệu gửi cho từng agent (overview hiện là 10 service × 5 thành phần, kèm evidence ID; quan sát của trace), hoặc nâng trần 60 KB, hoặc dùng Groq gói trả phí. Cả ba đều là thay đổi cấu hình, phải chốt trên dev trước khi freeze.
+
