@@ -17,13 +17,20 @@ Write-Host '2/5 Waiting for nodes Ready'
 Invoke-Kube @('wait', '--for=condition=Ready', 'nodes', '--all', '--timeout=10m')
 
 # The control-plane endpoint for the NetworkPolicy rule that lets kubectl reach the API server.
-$apiIps = (Invoke-Kube @('get', 'endpoints', 'kubernetes', '-n', 'default', '-o', 'jsonpath={.subsets[*].addresses[*].ip}')) -split '\s+' | Where-Object { $_ }
+$apiIps = (Invoke-Kube @('get', 'endpointslices', '-n', 'default', '-l', 'kubernetes.io/service-name=kubernetes', '-o', 'jsonpath={.items[*].endpoints[*].addresses[*]}')) -split '\s+' | Where-Object { $_ }
 $cidrs = ($apiIps | ForEach-Object { "$_/32" }) -join ','
 
+# Model ids (not secrets) from the environment, e.g. $env:GEMINI_MODEL, like the local .env.
+$modelArgs = @()
+foreach ($pair in @(@('GEMINI_MODEL', 'llm.geminiModel'), @('OPENROUTER_MODEL', 'llm.openrouterModel'), @('OPENROUTER_MODEL_2', 'llm.openrouterModel2'))) {
+    $value = [Environment]::GetEnvironmentVariable($pair[0])
+    if ($value) { $modelArgs += @('--set-string', "$($pair[1])=$value") }
+}
+
 Write-Host '3/5 helm upgrade --install (creates or restores replicas, keeps PVC and generated Secrets)'
-Invoke-Helm @('upgrade', '--install', $Release, $Chart, '-n', $Namespace, '--create-namespace',
+Invoke-Helm (@('upgrade', '--install', $Release, $Chart, '-n', $Namespace, '--create-namespace',
     '--set', "images.registry=$Registry", '--set', "images.tag=$ImageTag",
-    '--set', "networkPolicy.kubeApiCidrs={$cidrs}", '--wait', '--timeout', '10m')
+    '--set', "networkPolicy.kubeApiCidrs={$cidrs}", '--wait', '--timeout', '10m') + $modelArgs)
 
 Write-Host '4/5 Health'
 foreach ($kind in @('statefulset/cloudrca-postgres', 'deployment/cloudrca-api', 'deployment/cloudrca-worker', 'deployment/cloudrca-web')) {

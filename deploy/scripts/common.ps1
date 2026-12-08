@@ -25,6 +25,9 @@ $Chart       = Join-Path $RepoRoot 'deploy\helm\cloudrca'
 function Invoke-Checked {
     # Runs a native command and stops the script when it fails.
     param([string]$File, [string[]]$Arguments)
+    # Windows PowerShell turns native stderr (docker/kubectl progress) into errors when output is
+    # redirected; judge success by the exit code instead.
+    $ErrorActionPreference = 'Continue'
     & $File @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$File $($Arguments -join ' ') failed with exit code $LASTEXITCODE" }
 }

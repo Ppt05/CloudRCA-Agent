@@ -38,7 +38,7 @@ trình duyệt ── kubectl port-forward ──> cloudrca-web:3000 ──> clo
    winget install Helm.Helm
    ```
 
-   Mở terminal mới rồi kiểm tra `helm version`.
+   Mở terminal mới rồi kiểm tra `helm version` (đã chạy được với Helm 4.3). kubectl trên máy nên lệch tối đa một minor so với cụm (cụm đang 1.36); image worker dùng kubectl v1.36.7.
 
 2. Đăng nhập và lấy kubeconfig:
 
@@ -56,7 +56,7 @@ trình duyệt ── kubectl port-forward ──> cloudrca-web:3000 ──> clo
    gcloud container clusters describe depgraph-pilot --zone us-central1-a --project vivid-cache-514312-p2 --format="value(networkConfig.datapathProvider,networkPolicy.enabled)"
    ```
 
-   `ADVANCED_DATAPATH` (Dataplane V2) hoặc `True` là đã thực thi. Nếu không, bật trên GKE Standard cần hai bước và **tạo lại node** (tốn thời gian, OTel Demo khởi động lại); đây là quyết định riêng, không nằm trong `up.ps1`:
+   `ADVANCED_DATAPATH` (Dataplane V2) hoặc `True` là đã thực thi. Ngày 08/12/2026 `depgraph-pilot` trả `ADVANCED_DATAPATH`, nên NetworkPolicy đã có hiệu lực, không cần bước dưới. Nếu không, bật trên GKE Standard cần hai bước và **tạo lại node** (tốn thời gian, OTel Demo khởi động lại); đây là quyết định riêng, không nằm trong `up.ps1`:
 
    ```powershell
    gcloud container clusters update depgraph-pilot --zone us-central1-a --project vivid-cache-514312-p2 --update-addons=NetworkPolicy=ENABLED
@@ -96,7 +96,9 @@ trình duyệt ── kubectl port-forward ──> cloudrca-web:3000 ──> clo
 
    Nếu node đã bật sẵn: `.\deploy\scripts\up.ps1 -Nodes 0`. Không muốn mở tunnel: thêm `-NoPortForward`.
 
-2. Lần đầu (hoặc khi đổi key), tạo Secret khóa LLM từ `.env`, rồi khởi động lại worker để nạp key:
+   Model Gemini/OpenRouter (không phải secret) lấy từ biến môi trường trước khi chạy, giống `.env`, ví dụ `$env:GEMINI_MODEL = "gemini-4-hydrogen"`.
+
+2. Lần đầu (hoặc khi đổi key), tạo Secret khóa LLM từ `.env` (thêm `-EnvFile <đường dẫn>` nếu `.env` không nằm ở gốc repo), rồi khởi động lại worker để nạp key:
 
    ```powershell
    .\deploy\scripts\create-llm-secret.ps1
@@ -189,4 +191,11 @@ Requests: PostgreSQL 50m/128Mi, API 50m/192Mi, worker 100m/256Mi, web 50m/128Mi,
 - Tên release phải là `cloudrca`: image web ghi sẵn `http://cloudrca-api:8000` lúc build (Next.js tạo rewrite `/api` khi build).
 - Image web khoảng 1 GB vì giữ nguyên `node_modules` production; có thể giảm bằng `output: 'standalone'` trong `next.config.mjs`, chưa đổi để không ảnh hưởng demo local.
 - Trang `/results` trong cụm báo chưa có kết quả, vì file kết quả thực nghiệm không đóng vào image.
-- Chưa chạy trên cụm thật: cụm đang ở 0 node. Kết quả kiểm tra cục bộ nằm ở `docs/PROGRESS.md`.
+- Dòng "configuration" trong `/api/health` báo `*_api_key_present: false` vì chỉ worker giữ khóa LLM; đây là chủ ý.
+
+## Kết quả triển khai 08/12/2026
+
+- Image `us-central1-docker.pkg.dev/vivid-cache-514312-p2/cloudrca/{cloudrca-api,cloudrca-worker,cloudrca-web}:v0.1.0`; release `cloudrca`, namespace `cloudrca-app`, 4 pod cùng nằm trên một node e2-standard-2 (node còn lại đã dùng ~99% RAM request), PVC 5 GiB `standard-rwo`.
+- `/api/health?probe_sources=true`: jaeger, opensearch, prometheus, kubernetes đều `reachable` khi NetworkPolicy đang thực thi.
+- Một phiên live record: thu W/B từ các kho trong cụm, không có `source_unavailable`, gọi LLM thành công qua egress 443 (15 308 token).
+- F11: `check-rbac.ps1` 17/17 OK. F12: `down.ps1` về 0 node, `up.ps1 -Nodes 2` trong 5,5 phút, dữ liệu còn nguyên. Chi tiết ở `docs/acceptance.md`.

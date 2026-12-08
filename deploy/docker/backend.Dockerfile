@@ -18,7 +18,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # kubectl: the worker reads Kubernetes events with it (shared/capture.py) and the API's
 # source probe runs "kubectl auth can-i list events". Each pod uses only its own
 # ServiceAccount token, through the kubeconfig the Helm chart mounts.
-ARG KUBECTL_VERSION=v1.34.1
+ARG KUBECTL_VERSION=v1.36.7
 ADD https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl /usr/local/bin/kubectl
 ADD https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl.sha256 /tmp/kubectl.sha256
 RUN echo "$(cat /tmp/kubectl.sha256)  /usr/local/bin/kubectl" | sha256sum --check \

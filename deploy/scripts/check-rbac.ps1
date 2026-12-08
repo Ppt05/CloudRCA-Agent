@@ -12,9 +12,10 @@ $checks = @(
     @('no', 'create', 'pods', $target), @('no', 'list', 'pods', 'kube-system'), @('no', 'list', 'secrets', '--all-namespaces')
 )
 $failed = 0
+$ErrorActionPreference = 'Continue'   # kubectl prints 'no' with exit 1; judge by the answer
 foreach ($c in $checks) {
     $expected, $verb, $resource, $ns = $c
-    $scope = if ($ns -eq '--all-namespaces') { @('--all-namespaces') } else { @('-n', $ns) }
+    $scope = @(if ($ns -eq '--all-namespaces') { '--all-namespaces' } else { '-n'; $ns })
     $answer = (kubectl --context $Context auth can-i $verb $resource @scope --as $sa 2>$null | Select-Object -First 1)
     if (-not $answer) { $answer = 'no' }
     $ok = $answer.Trim() -eq $expected
@@ -23,3 +24,4 @@ foreach ($c in $checks) {
 }
 if ($failed) { Write-Error "$failed check(s) differ"; exit 1 }
 Write-Host 'F11: worker can read pods/logs/events in depgraph-lab, cannot read Secrets or change anything.'
+exit 0
