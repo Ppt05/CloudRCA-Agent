@@ -1,6 +1,5 @@
 # Runbook thực nghiệm A (6 ca × 1 lần)
 
-Thiết kế: [specs/2026-12-07-experiment-a-design.md](superpowers/specs/2026-12-07-experiment-a-design.md).
 Mọi lệnh chạy bằng PowerShell, từ thư mục gốc repo, trên máy đã đăng nhập `gcloud`/`kubectl`.
 Agent chỉ đọc dữ liệu đã export; chỉ bạn bật/tắt cờ.
 
@@ -100,7 +99,7 @@ Trong lúc chạy dev, chỉ sửa code hoặc prompt; ngưỡng và trọng s�
 git add -A; git commit -m "freeze: experiment A configuration"; git tag experiment-a-freeze
 ```
 
-Ghi commit hash vào `docs/PROGRESS.md`. Từ đây không sửa `shared/`, `backend/agents.py`, `backend/llm.py`, `eval/b2.py`, `eval/cases.py`.
+Ghi lại commit hash. Từ đây không sửa `shared/`, `backend/agents.py`, `backend/llm.py`, `eval/b2.py`, `eval/cases.py`.
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m eval.run --split test --configs B0,B1,B2,Full    # 16 dòng
@@ -114,7 +113,7 @@ Nhãn cơ chế chỉ nằm phía eval (`eval/cases.py`, trường `mechanism`),
 - **1 — đúng một phần:** đúng service nhưng cơ chế mơ hồ/sai một nửa, hoặc evidence trích cho root_cause không thể hiện cơ chế; hoặc root_cause sai/null nhưng cơ chế đúng được nêu ở `alternatives`/`summary` kèm evidence đúng.
 - **0 — sai:** root_cause null hoặc sai service, và cơ chế đúng không xuất hiện ở đâu trong báo cáo.
 
-Evidence ID hợp lệ chưa đủ: phải kiểm tra nội dung bằng chứng hỗ trợ đúng điều được khẳng định. Ghi người chấm, ngày và một dòng lý do cho mỗi điểm vào `docs/PROGRESS.md`.
+Evidence ID hợp lệ chưa đủ: phải kiểm tra nội dung bằng chứng hỗ trợ đúng điều được khẳng định. Ghi người chấm, ngày và một dòng lý do cho mỗi điểm vào `datasets/results/manual_scores.json` và nhật ký chấm của bạn.
 
 Ghi điểm vào `datasets/results/manual_scores.json` (số đứng riêng = chỉ chấm Full, như file cũ):
 

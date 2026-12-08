@@ -131,4 +131,4 @@ Tạo payload demo bằng `& $py -m scripts.demo_request` (chỉ fixture tổng 
 
 Backend hiện đã có session, hủy, F09 local, LangGraph/Groq, RCA report và Next.js trong mốc demo ngày 03/12/2026. API mặc định yêu cầu đăng nhập; smoke cũ dùng app nội bộ opt-out auth. Xem [README](../README.md) để chạy launcher tạo database/account riêng và [acceptance.md](acceptance.md) để phân biệt phạm vi local đã đạt với live/cloud/P0 còn thiếu. Chưa có Alembic upgrade framework, live adapters hay vòng điều phối nhiều lượt đầy đủ.
 
-Các API thư viện tham khảo từ nguồn chính thức: [FastAPI TestClient](https://fastapi.tiangolo.com/tutorial/testing/), [SQLAlchemy PostgreSQL/JSONB](https://docs.sqlalchemy.org/en/20/dialects/postgresql.html#jsonb), [Drain3 template miner](https://github.com/logpai/Drain3). Kế hoạch nội bộ vẫn là [PLAN.md](PLAN.md), kết quả chạy thực tế tại [PROGRESS.md](PROGRESS.md).
+Các API thư viện tham khảo từ nguồn chính thức: [FastAPI TestClient](https://fastapi.tiangolo.com/tutorial/testing/), [SQLAlchemy PostgreSQL/JSONB](https://docs.sqlalchemy.org/en/20/dialects/postgresql.html#jsonb), [Drain3 template miner](https://github.com/logpai/Drain3).
