@@ -170,7 +170,18 @@ def build_overview(correlation, payload, limit=10):
                                                      "evidence_ids": part["evidence_ids"][:5]}
                                          for part_name, part in rows[name]["components"].items()}}
                          for name in order[:limit]],
-            "ranking": correlation["b1"]["ranking"], "gaps": correlation["gaps"], "origin": payload.data_origin}
+            "ranking": correlation["b1"]["ranking"], "gaps": summarize_gaps(correlation["gaps"]),
+            "origin": payload.data_origin}
+
+
+def summarize_gaps(gaps):
+    """Gap reasons with counts. Live captures emit one gap per unmatched log (thousands, ~0.5 MB),
+    which alone exceeded the 60 kB LLM input budget before the first call."""
+    counts = {}
+    for gap in gaps:
+        counts[gap.get("reason")] = counts.get(gap.get("reason"), 0) + 1
+    return [{"reason": reason, "count": count}
+            for reason, count in sorted(counts.items(), key=lambda pair: (-pair[1], str(pair[0])))]
 
 
 def _in_window(eid, registry):
