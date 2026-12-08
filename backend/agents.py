@@ -484,10 +484,17 @@ def investigate(payload, correlation, calls, tools, event):
                              "the previous round's findings and the strongest error evidence.",
                              {"overview": {"services": overview["services"], "ranking": overview["ranking"]},
                               "previous_round": earlier, "strongest_errors": errors}, limit=800)
-        raw = value.get("hypotheses", [])
-        hypotheses = [{"hypothesis_id": f"H{index}",
-                       "service": item.get("service") if isinstance(item.get("service"), str) else None,
-                       "mechanism": item.get("mechanism") if isinstance(item.get("mechanism"), str) else None}
+        raw = value.get("hypotheses")
+        if not isinstance(raw, list):
+            # Live replies sometimes name the list differently ("items", "findings"); read any list of
+            # objects that name a service, keeping the same 3-item cap.
+            raw = next((items for items in value.values() if isinstance(items, list)
+                        and any(isinstance(item, dict) and isinstance(item.get("service"), str) for item in items)), [])
+
+        def text(item, *keys):
+            return next((item[key] for key in keys if isinstance(item.get(key), str)), None)
+        hypotheses = [{"hypothesis_id": f"H{index}", "service": text(item, "service"),
+                       "mechanism": text(item, "mechanism", "summary", "text")}
                       for index, item in enumerate(raw[:3] if isinstance(raw, list) else [], 1) if isinstance(item, dict)]
         if not any(item["service"] in services for item in hypotheses):
             # No usable hypothesis (e.g. the reply used another key): verify B1's top services instead.

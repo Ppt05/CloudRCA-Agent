@@ -857,6 +857,14 @@ class SynthesisRuleTests(unittest.TestCase):
         self.assertIn('coordinator_hypotheses_missing_b1_used', report['gaps'])
         self.assertNotIn('findings', seen[0][1][0]['content'])
 
+    def test_coordinator_list_under_another_key_is_still_read(self):
+        support = {'hypothesis_id': 'H1', 'verdict': 'supports', 'text': 't', 'evidence_ids': []}
+        report, seen = self.run_graph({'items': [{'service': 'checkout', 'summary': 'requests rejected'}]}, [support], [],
+                                      dict(_NO_CONCLUSION))
+        hypotheses = json.loads(seen[1][1][1]['content'])['hypotheses']['hypotheses']
+        self.assertEqual((hypotheses[0]['service'], hypotheses[0]['mechanism']), ('checkout', 'requests rejected'))
+        self.assertNotIn('coordinator_hypotheses_missing_b1_used', report['gaps'])
+
     def test_session_caps_fit_two_rounds(self):
         Budget(tool_calls=29).reserve_tool()
         with self.assertRaises(BudgetExceeded):
