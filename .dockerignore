@@ -4,8 +4,6 @@
 !backend/
 !shared/
 !requirements.txt
-!requirements-api.txt
-!requirements-demo.txt
 !deploy/docker/constraints.txt
 !deploy/docker/k8s_bootstrap.py
 **/__pycache__

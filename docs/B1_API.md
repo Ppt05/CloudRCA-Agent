@@ -81,12 +81,12 @@ Chạy bằng PowerShell người dùng thông thường có truy cập package 
 ```powershell
 # .venv đã được tạo trong repo, dùng Python/Pydantic runtime hiện có.
 $py = '.\.venv\Scripts\python.exe'
-& $py -m pip install -r requirements-api.txt
+& $py -m pip install -r requirements.txt
 & $py -m unittest discover -s tests -v
 & $py -m scripts.smoke_postgres --pg-bin 'C:\Program Files\PostgreSQL\17\bin' --api
 ```
 
-`requirements-api.txt` là ràng buộc version theo major, **chưa phải lockfile đã kiểm chứng tích hợp**. `.venv` hiện có dependency nhưng PostgreSQL smoke vẫn bị chặn. Cần chốt version trước thực nghiệm; không chỉnh parser/score theo tập test nghiên cứu.
+`requirements.txt` là ràng buộc version theo major, **chưa phải lockfile đã kiểm chứng tích hợp**. `.venv` hiện có dependency nhưng PostgreSQL smoke vẫn bị chặn. Cần chốt version trước thực nghiệm; không chỉnh parser/score theo tập test nghiên cứu.
 
 Smoke dùng cluster **mới riêng** dưới `.local/pg-smoke/<uuid>`, cổng loopback trống, password ngẫu nhiên/SCRAM, không động vào service/data PostgreSQL hiện có. Chạy SQL migration rồi kiểm tra commit/đọc lại qua kết nối psql khác; với `--api` còn bắt buộc FastAPI/SQLAlchemy/worker thật, mở evidence đúng phiên và đọc lại sau khi tạo app mới. Không có SQLite/mock fallback. Script dừng server của chính nó trong finally; dữ liệu thử giữ trong `.local/` đã ignore. Nếu restricted-token error còn xảy ra, báo đúng kết quả, không bỏ cơ chế token để cố chạy server.
 
@@ -131,4 +131,4 @@ Tạo payload demo bằng `& $py -m scripts.demo_request` (chỉ fixture tổng 
 
 Backend hiện đã có session, hủy, F09 local, LangGraph/Groq, RCA report và Next.js trong mốc demo ngày 03/12/2026. API mặc định yêu cầu đăng nhập; smoke cũ dùng app nội bộ opt-out auth. Xem [README](../README.md) để chạy launcher tạo database/account riêng và [acceptance.md](acceptance.md) để phân biệt phạm vi local đã đạt với live/cloud/P0 còn thiếu. Chưa có Alembic upgrade framework, live adapters hay vòng điều phối nhiều lượt đầy đủ.
 
-Các API thư viện tham khảo từ nguồn chính thức: [FastAPI TestClient](https://fastapi.tiangolo.com/tutorial/testing/), [SQLAlchemy PostgreSQL/JSONB](https://docs.sqlalchemy.org/en/20/dialects/postgresql.html#jsonb), [Drain3 template miner](https://github.com/logpai/Drain3). Kế hoạch nội bộ vẫn là [PLAN.md](PLAN.md), kết quả chạy thực tế tại [PROGRESS.md](PROGRESS.md).
+Các API thư viện tham khảo từ nguồn chính thức: [FastAPI TestClient](https://fastapi.tiangolo.com/tutorial/testing/), [SQLAlchemy PostgreSQL/JSONB](https://docs.sqlalchemy.org/en/20/dialects/postgresql.html#jsonb), [Drain3 template miner](https://github.com/logpai/Drain3).

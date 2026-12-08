@@ -1,114 +1,115 @@
-# CloudRCA-Agent — demo local
+# CloudRCA-Agent
 
-Luồng demo: Next.js → session → FastAPI → hàng đợi PostgreSQL → worker → bốn vai trò LangGraph/Gemini + Groq + OpenRouter → báo cáo → evidence. Demo dùng snapshot tổng hợp hoặc snapshot JSON người dùng cung cấp; **chưa có adapter telemetry live**.
+**Phân tích nguyên nhân gốc (RCA) cho sự cố microservice trên Kubernetes, bằng tương quan đồ thị có kiểm chứng cộng với nhiều agent LLM chỉ đọc.**
 
-Mốc sửa lỗi 07/12/2026: 121 Python tests pass (cả test DB khi cấp PostgreSQL), smoke_demo và production build đạt trên Linux; chưa chạy lại Playwright/LLM thật. Prompt agent đã đổi nên cassette record trước 07/12 không replay được nữa, cần record lại. Kiểm chứng mốc Gemini trước đó: 109 Python tests pass, 1 skip DB opt-in; production build và browser snapshot đạt. Gemini trả JSON hợp lệ trong smoke nhỏ; luồng DB/API/worker/replay ba provider đạt với phản hồi LLM giả lập. **Browser dùng LLM thật chưa đạt toàn luồng** do Gemini 503/timeout; trả partial có lý do, chưa có mẫu live đầy đủ của cấu hình ba provider. Xem PROGRESS để phân biệt kết quả và số request thật đã dùng.
+Hệ thống lấy trace, log, metric và Kubernetes events trong một cửa sổ sự cố, đóng băng thành snapshot đã che nhãn, xếp hạng dịch vụ nghi vấn bằng thuật toán tất định (B1), rồi để bốn agent LangGraph điều tra Top-5 và viết báo cáo mà mỗi phát biểu đều trỏ về evidence ID có thật. Môi trường thử là OpenTelemetry Demo chạy trên GKE, lỗi được gây có kiểm soát bằng feature flag của flagd.
 
-## Chạy trên máy này
+![Luồng hoạt động của CloudRCA-Agent](docs/assets/architecture.png)
 
-Từ PowerShell trong `E:\CloudRCA-Agent\CloudRCA-Agent`:
+<sub>Sơ đồ sinh từ [`docs/assets/build_diagram.py`](docs/assets/build_diagram.py) (SVG gốc: [`architecture.svg`](docs/assets/architecture.svg)); dựng lại PNG bằng `node docs/assets/render_png.mjs`. Logo: xem [Ghi nguồn](#ghi-nguồn).</sub>
+
+## Luồng hoạt động
+
+| Bước | Diễn ra ở đâu | Việc gì |
+| --- | --- | --- |
+| **D1** | `frontend/app/page.tsx` → `backend/app.py` | Người dùng đăng nhập, tạo sự cố bằng mô tả trung tính, chọn nguồn: snapshot tổng hợp, snapshot JSON tự nạp, **GKE live** hoặc replay. |
+| **D2** | `backend/database.py` | API ghi investigation vào hàng đợi PostgreSQL. |
+| **D3** | `backend/worker.py` | Worker giữ advisory lock (một worker chạy tại một thời điểm) và nhận việc bằng `FOR UPDATE SKIP LOCKED`. |
+| **D4–D5** | `shared/capture.py` | Với GKE live, worker gọi `capture_live`: đọc Jaeger, OpenSearch, Prometheus và `kubectl get events` (chỉ đọc), chuẩn hoá cửa sổ sự cố W và baseline B, **che chuỗi nhãn đáp án** và redaction secret/email/IP nội bộ, rồi đóng băng thành snapshot. |
+| **D6** | `shared/trace_stats.py`, `shared/b1.py`, `shared/correlation.py` | B0 (thống kê span lỗi) và B1 (đồ thị gọi service, `Σ wᵢ·chỉ số × (1 − λ·P_prop)`) xếp hạng dịch vụ, không gọi LLM. |
+| **D7** | `backend/agents.py` (`build_overview`) | Top-5 của B1 cùng evidence ID được đưa cho coordinator. |
+| **D8** | `backend/agents.py` | Vòng LangGraph: coordinator → trace → logs/context → (re-plan tối đa 1 vòng) → synthesizer, có một lượt sửa schema/citation. |
+| **D9** | `backend/worker.py` | Lưu báo cáo (root cause, propagation, alternatives, gaps) và từng lượt gọi LLM (hash request đã che, usage). |
+| **D10** | `/api/investigations/{id}/report`, `/api/evidence/{id}` | UI hiển thị báo cáo, đồ thị dịch vụ, và mở bản ghi evidence đã che khi bấm vào chip. |
+| **E1** | `scripts/experiment/inject.py` | Người vận hành bật một cờ lỗi trong flagd (vd `cartFailure`) và ghi `t_on`/`t_off` vào nhãn ở `datasets/labels` (không đưa cho agent). |
+| **E2** | `scripts/experiment/export.py` → `eval/run.py` | Chụp snapshot từng ca, chạy B0 / B1 / B2 / Full, ghi `datasets/results`, trang `/results` hiển thị. |
+
+## Các agent và model
+
+Agent chỉ có 9 công cụ đọc snapshot (`find_traces`, `get_trace`, `get_service_dependencies`, `search_logs`, `get_log_templates`, `query_metric`, `get_k8s_context`, `get_k8s_events`, `get_evidence`), không có shell, quyền ghi hay Secret.
+
+| Vai trò | Hồ sơ `demo_mixed` (mặc định) | Việc |
+| --- | --- | --- |
+| Coordinator | Gemini (`GEMINI_MODEL`) | Đọc Top-5, đặt tối đa 3 giả thuyết, chọn dịch vụ cần kiểm |
+| Trace | Groq · `openai/gpt-oss-120b` | Kiểm giả thuyết trên trace và quan hệ gọi |
+| Logs / context | OpenRouter key 1 · `nvidia/nemotron-3.5-super-vl:free` | Kiểm trên log template, metric, k8s events |
+| Synthesizer (+ repair, B2) | OpenRouter key 2 · `nvidia/nemotron-3-ultra-550b-a55b:free` | Viết báo cáo, validator kiểm citation |
+
+Hồ sơ `single_groq` (`CLOUDRCA_LLM_PROFILE=single_groq`) cho mọi vai trò chạy cùng Groq `openai/gpt-oss-120b`, dùng khi so sánh phương pháp trên cùng một model. Trong `demo_mixed`, lượt Gemini/OpenRouter bị lỗi được thử lại một lần bằng Groq; lỗi bảo mật và vượt ngân sách thì không fallback. HTTP 429/402 dừng ngay và trả báo cáo partial có lý do, không tự nâng gói trả phí. Model OpenRouter cố định `:free` với giá tối đa 0.
+
+Ngân sách mỗi investigation: 5 phút, 12 lượt LLM (kể cả retry), 20 lượt công cụ, 60.000 byte input.
+
+## Chạy local
+
+Yêu cầu: Python 3.12+, Node.js 20+, PostgreSQL 17 (chỉ cần binary, launcher tự tạo cụm riêng).
 
 ```powershell
-# Chỉ cần sau khi thay dependency; không cài vào Python runtime chung.
-.\.venv\Scripts\python.exe -m pip install -r requirements-demo.txt
-Set-Location frontend
-npm.cmd ci
-npm.cmd run build
-Set-Location ..
-
-# Giữ terminal này mở.
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Set-Location frontend; npm.cmd ci; npm.cmd run build; Set-Location ..
 .\.venv\Scripts\python.exe -m scripts.demo
 ```
 
-Cũng có wrapper `scripts/demo.ps1` nếu policy hiện tại cho phép chạy script; không cần đổi execution policy. Mở **http://127.0.0.1:3000**. Tài khoản là `demo@localhost`; mở `.local/demo/login.json` bằng editor để lấy mật khẩu demo được tạo ngẫu nhiên. Không phải key Groq, không commit/chia sẻ file này. Session dùng cookie HttpOnly/SameSite=Strict, lưu hash token trong PostgreSQL và hết hạn sau 8 giờ.
+Mở http://127.0.0.1:3000, đăng nhập `demo@localhost`; mật khẩu sinh ngẫu nhiên nằm ở `.local/demo/login.json`. API ở `127.0.0.1:8000`. Dừng bằng Ctrl+C hoặc `python -m scripts.demo --stop`.
 
-Launcher tự tạo **PostgreSQL local riêng**, SCRAM/password ngẫu nhiên, cổng loopback trống; không dùng database hiện có. API bind `127.0.0.1:8000`, web `127.0.0.1:3000`; nếu cổng bận launcher dừng trước khi khởi động. `.env` chỉ được nạp qua loader cho GROQ_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY (hoặc GOOGLE_API_KEY) và GEMINI_MODEL; DATABASE_URL của demo được truyền trong environment, không in ra.
+Chép `.env.example` thành `.env` ở gốc repo (không commit) rồi điền key:
 
-Để dừng, nhấn Ctrl+C trong terminal launcher hoặc chạy ở terminal khác:
-
-```powershell
-.\.venv\Scripts\python.exe -m scripts.demo --stop
+```dotenv
+GROQ_API_KEY=...
+OPENROUTER_API_KEY=...
+OPENROUTER_API_KEY_2=...
+GEMINI_API_KEY=...          # hoặc GOOGLE_API_KEY
+GEMINI_MODEL=gemini-...
+# CLOUDRCA_LLM_PROFILE=single_groq
+# CLOUDRCA_CAPTURE_CONFIG=datasets/experiment-config.json   # bật nguồn GKE live
 ```
 
-Launcher dừng đúng các tiến trình nó tạo và PostgreSQL riêng, giữ dữ liệu dưới `.local/demo/data`. Chạy lại cùng lệnh để đọc các sự cố/báo cáo cũ. Log từng tiến trình nằm dưới `.local/demo`; không publish API chưa qua nghiệm thu cloud ra mạng.
+Không có key vẫn chạy được chế độ **Chỉ B1** và **replay** cassette đã ghi.
 
-## Model theo vai trò
+## Live GKE và thực nghiệm
 
-`CLOUDRCA_LLM_PROFILE` (trong `.env` hoặc environment) chọn cấu hình: `demo_mixed` (mặc định, bảng dưới) hoặc `single_groq` (mọi vai trò dùng Groq `openai/gpt-oss-120b`). Phân vai trong bảng dưới là thiết kế mặc định; `single_groq` dùng khi cần so sánh các phương pháp trên cùng một model, xem PLAN D-02. `/api/health` cho biết cấu hình đang dùng.
+1. Port-forward Jaeger, OpenSearch, Prometheus của namespace `depgraph-lab` và tạo `datasets/experiment-config.json` theo [docs/experiment-runbook.md](docs/experiment-runbook.md) (mẫu: `datasets/experiment-config.example.json`).
+2. Gây lỗi và chụp từng ca: `python -m scripts.experiment.inject …`, sau đó `python -m scripts.experiment.export …`.
+3. Chạy đánh giá:
 
-Thực nghiệm và live GKE: đặt `CLOUDRCA_CAPTURE_CONFIG=datasets/experiment-config.json` để bật nguồn "GKE live" trong UI (port-forward Jaeger/OpenSearch/Prometheus như [runbook](docs/experiment-runbook.md)). `CLOUDRCA_RESULTS_PATH` (mặc định `datasets/results/results.json`) là file mà trang `/results` đọc.
+```powershell
+.\.venv\Scripts\python.exe -B -m eval.run --split dev --configs B0,B1,B2,Full
+```
 
-Triển khai lên GKE (Docker, Helm chart, RBAC chỉ đọc, NetworkPolicy, script bật/tắt): xem [docs/k8s-runbook.md](docs/k8s-runbook.md).
+Chỉ số: AC@1, AC@3, Avg@5, citation validity, token, thời gian, tỉ lệ partial và điểm cơ chế chấm tay. Hiệu chỉnh chỉ trên dev; tập test chạy một lần sau khi khoá cấu hình. Kết quả hiện có (6 ca, mỗi ca 1 lần) chỉ mang tính chỉ báo; xem trang `/results` hoặc `datasets/results/summary.md`.
 
-| Vai trò | Provider/model |
-| --- | --- |
-| Coordinator | Gemini / GEMINI_MODEL trong .env; hiện gemini-4-hydrogen |
-| Trace, Logs/context | Groq / openai/gpt-oss-120b |
-| Synthesizer, Synthesizer repair | OpenRouter / nvidia/nemotron-3.5-super-vl:free |
+## Triển khai lên Kubernetes
 
-Đã có ba key trong `.env`; loader chỉ báo presence, không in giá trị. Gemini dùng endpoint tương thích OpenAI của Google, reasoning_effort=low, JSON object; không thêm SDK hoặc công cụ trả phí của Google. Vì trần token Gemini bao gồm cả suy luận bắt buộc, adapter dùng max(role limit, 4096) làm trần tổng; finish_reason=length dừng với `gemini_output_truncated`, không retry. Cap được ghi vào usage để cassette cũ dùng cap gốc. Không chỉnh prompt/trọng số theo kết quả thử.
-
-Cần GEMINI_MODEL là mã model đầy đủ (ví dụ `gemini-4-hydrogen`, không phải `gemini-4-hydro`). Loader chấp nhận GEMINI_API_KEY hoặc GOOGLE_API_KEY, ưu tiên environment tiến trình hơn file; cùng lớp cấu hình thì GEMINI_API_KEY được ưu tiên. Thiếu key/model trả partial, không tự dùng Groq thay Coordinator.
-
-Model OpenRouter được cố định `:free`, giá prompt/completion bị giới hạn 0 và tắt provider fallback. Reasoning được tắt cho synthesis, không lưu reasoning_details của các provider. Thiếu key/quota không tự chuyển provider hoặc model trả phí. Trong báo cáo mở **Model theo vai trò** để xem provider/model thực tế đã gọi. App không biết số lượt dùng từ ứng dụng khác; lấy dashboard tài khoản làm căn cứ quota. Cấu hình ba provider là cấu hình demo riêng, không lấy nó thay cùng-model baseline trong thực nghiệm.
-
-### Dừng khi hết quota, tránh phí API
-
-Lượt gọi thật nhận HTTP 429 hoặc 402 dừng investigation ngay, ghi `quota_exhausted` hoặc `payment_required` vào gaps và trả báo cáo partial. Không đợi/retry lỗi quota, không chạy tiếp vai trò sau, không tự đổi provider/model hoặc nâng billing. Phiên record mới do người dùng tạo vẫn có thể gửi request mới; app không có bộ đếm quota toàn tài khoản. Replay cassette cũ có thể phát lại các retry đã lưu nhưng không gọi mạng.
-
-Điều kiện tránh phí còn nằm ở tài khoản nhà cung cấp: giữ Groq ở Free Plan; dùng Gemini key thuộc **project Free Tier riêng, chưa liên kết billing**. Không bấm Set up billing/nâng tier/nạp tiền. Không tắt billing của project GKE đang dùng chung vì có thể ảnh hưởng tài nguyên cloud. OpenRouter giữ model `:free` và giá prompt/completion tối đa 0. Chỉ giới hạn số request/token trong app không chứng minh một key thuộc gói miễn phí; key thuộc paid tier có thể bị tính phí ngay từ request đầu. Chưa xác minh billing tài khoản.
-
-Nguồn: [Gemini billing](https://aistudio.google.com/docs/billing), [Groq rate limits](https://console.groq.com/docs/rate-limits), [OpenRouter free models](https://openrouter.ai/docs/guides/routing/model-variants/free).
-
-## Trình diễn trong 5 phút
-
-1. Đăng nhập. Chọn sự cố đã có để xem lịch sử, hoặc tạo sự cố với mô tả biểu hiện trung tính, không dùng tên cờ/nhãn đáp án.
-2. Chọn snapshot tổng hợp. `Chỉ B1` chạy không có LLM; điểm thiếu vẫn null, không tự điền ranking.
-3. Chọn `LLM thật + record` nếu cần một lượt mới: Coordinator dùng Gemini, Trace/Logs dùng Groq, Synthesizer/repair dùng nvidia/nemotron-3.5-super-vl:free trên OpenRouter. Lượt này tiêu quota thật; theo dõi agent/tool trong tiến trình. Fixture thiếu dữ liệu nên báo cáo partial hoặc `root_cause=null` là kết quả hợp lệ.
-4. Bấm evidence chip hoặc thành phần B1 để mở bản ghi đã che; Escape/Đóng để trở lại. Thời gian UI dùng Asia/Ho_Chi_Minh.
-5. Chọn một phiên **record**, bấm `Dùng ID cho replay`, bắt đầu phiên mới. Phải dùng cùng snapshot. Giao diện ghi ĐANG PHÁT LẠI và 0 token mới; cassette giữ provider/model gốc kể cả khi cấu hình .env đã đổi.
-
-Nhập snapshot riêng bằng file JSON có cùng schema với `/api/demo/snapshot`: data_origin, window/baseline (Unix microseconds), snapshot Jaeger và logs/signals normalized. File tối đa 10 MB; nguồn được gắn user_provided_snapshot, không tự chứng nhận dữ liệu thật. UI không nhận file key, đường dẫn máy chủ hay ground truth.
+Dockerfile cho api/worker và web, Helm chart cho namespace `cloudrca-app` (PostgreSQL có PVC, worker có Role chỉ đọc trong `depgraph-lab`, LLM key từ Secret ngoài Git, NetworkPolicy default-deny) đang nằm trên nhánh `deploy/k8s-helm`, kèm runbook `docs/k8s-runbook.md`. Chưa merge vào nhánh chính.
 
 ## Kiểm thử
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m unittest discover -s tests -q
 .\.venv\Scripts\python.exe -B -m scripts.smoke_postgres --pg-bin 'C:\Program Files\PostgreSQL\17\bin' --api
-.\.venv\Scripts\python.exe -B -m scripts.smoke_demo
-
-# Opt-in: chạy Gemini + Groq + OpenRouter thật, record rồi replay không cần key.
-.\.venv\Scripts\python.exe -B -m scripts.smoke_demo --llm
-
-# Khi demo launcher đang chạy; dùng Microsoft Edge cài trên máy.
-Set-Location frontend
-npm.cmd run test:e2e
-# Opt-in: browser tạo record thật và replay, có tiêu quota ba provider.
-$env:DEMO_TEST_LLM = '1'
-npm.cmd run test:e2e
-Remove-Item Env:\DEMO_TEST_LLM
+.\.venv\Scripts\python.exe -B -m scripts.smoke_demo            # thêm --llm để gọi provider thật
+Set-Location frontend; npm.cmd run test:unit; npm.cmd run test:e2e
 ```
 
-Smoke dùng cluster thử UUID riêng, test worker chết/worker thứ hai/retry, hủy phiên running, session và persistence. Chỉ công nhận roundtrip khi exit 0. Test PostgreSQL opt-in trong unittest có thể skip khi không cấp URL; không tính skip là pass. Screenshot sau đăng nhập ở `.local/browser`; không lưu trace đăng nhập.
+## Cấu trúc thư mục
 
-## Chuẩn bị chạy ngoài máy local
+```text
+backend/     FastAPI, worker, LangGraph agents, LLM adapter, migrations
+shared/      capture, snapshot, trace stats, B1, correlation, redaction
+eval/        chạy B0/B1/B2/Full và tính chỉ số
+frontend/    Next.js (trang điều tra và /results)
+scripts/     launcher demo, smoke test, công cụ thực nghiệm (discover, inject, export)
+datasets/    cấu hình capture; snapshots/, runs/, labels/ không vào Git
+docs/        runbook thực nghiệm, nghiệm thu, B1 API, sơ đồ
+tests/       unittest + fixture tổng hợp
+```
 
-Chưa triển khai cloud. Các điểm cấu hình đã sẵn:
-- `DATABASE_URL` mặc định chỉ nhận loopback. Muốn dùng PostgreSQL trong cluster, khai báo đúng host trong `CLOUDRCA_DATABASE_HOSTS`, ví dụ `cloudrca-postgres.cloudrca-app.svc.cluster.local`.
-- Web đọc `API_ORIGIN` lúc build để trỏ proxy `/api` tới API Service.
-- Launcher demo nhận `CLOUDRCA_PG_BIN` hoặc `--pg-bin` trên Linux/macOS.
+## Giới hạn đã biết
 
-## Thiết kế và giới hạn
+- Báo cáo có citation hợp lệ chưa có nghĩa là cơ chế nhân quả đã được chứng minh; quan hệ gọi service hay mất telemetry không được coi là bằng chứng nguyên nhân.
+- Redaction theo mẫu/khoá, chưa bắt được mọi secret không nhãn.
+- Cassette ghi trước khi đổi prompt có thể không replay được.
+- Chi tiết nghiệm thu: [docs/acceptance.md](docs/acceptance.md). Kế hoạch gốc: PDF đề tài ở thư mục gốc.
 
-- Một worker hoạt động tại một thời điểm theo PLAN. PostgreSQL session advisory lock được giải phóng khi worker chết; worker tiếp theo giữ lock rồi chuyển running cũ sang interrupted. Không resume checkpoint. Finish chỉ ghi khi status còn running, terminal result không ghi lại.
-- Hủy dùng cùng transaction advisory gate với công cụ/LLM. Request hủy có thể đợi lượt đang chạy (HTTP tối đa 30 giây); sau khi xác nhận không có lượt mới. Lượt đã gửi không thể thu hồi token.
-- LangGraph chạy một vòng coordinator → trace → logs/context → synthesizer, có một lượt sửa báo cáo khi schema/citation sai. Runtime cấp công cụ theo vai trò, không giao shell/quyền ghi/Secret cho agent. Đây **chưa phải** vòng điều phối nhiều lượt/điều kiện dừng đầy đủ mục 7.1 hay baseline B3 ReAct.
-- Chín công cụ chỉ đọc snapshot có giới hạn số bản ghi và cửa sổ tối đa 2 giờ. `get_k8s_context` báo thiếu pod specs vì schema normalized hiện chỉ có events. Đồ thị chưa có đầy đủ thống kê cạnh W/B.
-- Ngân sách: 5 phút, 12 lượt LLM gồm retry, 20 lượt tool, 60.000 UTF-8 input bytes làm cận trên bảo thủ cho token. Per-call HTTP có deadline tuyệt đối tối đa 30 giây. Retry 5xx/network và lỗi JSON sinh ra bị provider từ chối, tối đa 2 lần; dừng ngay ở 429/402, không retry lỗi auth/parameter thông thường, không tự chuyển provider. OpenRouter tối đa 2 lượt mỗi investigation gồm retry/repair. Quota/budget/missing data trả partial có lý do.
-- Migration 0003 thêm provider/model cho từng llm_call; report có models theo vai trò. Chỉ lưu hash request đã che, message trả lời và usage; không lưu authorization hoặc reasoning nội bộ. Replay kiểm hash request/role theo thứ tự, từ chối lệch snapshot/cassette; thay pipeline/prompt có thể khiến cassette cũ không còn khớp. Giữ phiên bản code khi trình diễn replay. Cassette Groq/hybrid cũ giữ provider/model đã ghi, không tự đổi Coordinator sang Gemini hoặc Synthesizer sang OpenRouter. Cassette Gemini giữ model đã ghi kể cả khi GEMINI_MODEL đổi hoặc không còn key; record mới dùng phân vai mới.
-- Validator xác minh citation tồn tại, đúng phiên/scope W/B và lineage template. Template cùng log nguồn không phải hai nguồn độc lập. Kiểm tra này không chứng minh cơ chế nhân quả; cần người đối chiếu hỗ trợ phát biểu. Redaction theo mẫu/khóa, email và IP nội bộ, chưa nhận diện mọi secret không nhãn. Input gốc lưu riêng cho worker, không được trả qua API evidence.
-- GKE chưa được triển khai bởi mốc này. Kiểm tra chỉ đọc ngày 03/12 thấy cluster hiện có 2 node RUNNING, nhiều workload Running và một collector Pending; không tạo/tăng/tắt tài nguyên cloud. Sản phẩm local không tự tắt cluster đó. Không tuyên bố F11/RBAC của worker cloud hoặc toàn bộ P0 đã đạt.
+## Ghi nguồn
 
-Kết quả nghiệm thu và phần còn thiếu: [docs/acceptance.md](docs/acceptance.md). Lịch sử thực hiện: [docs/PROGRESS.md](docs/PROGRESS.md).
-
-Nguồn API đối chiếu: [Gemini OpenAI compatibility](https://aistudio.google.com/docs/openai), [Gemini thinking/token cap](https://aistudio.google.com/docs/thinking#token-limits), [Groq GPT-OSS](https://console.groq.com/docs/model/openai/gpt-oss-120b), [Groq structured outputs](https://console.groq.com/docs/structured-outputs), [LangGraph graph API](https://docs.langchain.com/oss/python/langgraph/graph-api), [Next.js installation](https://nextjs.org/docs/app/getting-started/installation).
+Logo trong `docs/assets/logos/` lấy từ [Simple Icons](https://simpleicons.org) v16.40.0 (CC0; riêng logo OpenTelemetry theo CC-BY-4.0 của CNCF) và logo Groq từ [@lobehub/icons-static-svg](https://github.com/lobehub/lobe-icons) (MIT). Các logo là nhãn hiệu của chủ sở hữu tương ứng, dùng ở đây chỉ để nhận diện công nghệ. Font sơ đồ: [Patrick Hand](https://fonts.google.com/specimen/Patrick+Hand) (SIL OFL).

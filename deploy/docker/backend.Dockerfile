@@ -3,7 +3,7 @@
 #   docker build -f deploy/docker/backend.Dockerfile --target api    -t cloudrca-api .
 #   docker build -f deploy/docker/backend.Dockerfile --target worker -t cloudrca-worker .
 # Build context is the repository root; .dockerignore lets in only backend/, shared/,
-# requirements*.txt and deploy/docker/ files (never .env, .local or datasets).
+# requirements.txt and deploy/docker/ files (never .env, .local or datasets).
 
 ARG PYTHON_IMAGE=python:3.12-slim-bookworm
 
@@ -24,8 +24,8 @@ ADD https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl.sha256 
 RUN echo "$(cat /tmp/kubectl.sha256)  /usr/local/bin/kubectl" | sha256sum --check \
  && chmod 0755 /usr/local/bin/kubectl && rm /tmp/kubectl.sha256
 WORKDIR /app
-COPY requirements.txt requirements-api.txt requirements-demo.txt deploy/docker/constraints.txt ./
-RUN pip install -r requirements-demo.txt -c constraints.txt
+COPY requirements.txt deploy/docker/constraints.txt ./
+RUN pip install -r requirements.txt -c constraints.txt
 COPY backend ./backend
 COPY shared ./shared
 COPY deploy/docker/k8s_bootstrap.py ./deploy/k8s_bootstrap.py

@@ -1,5 +1,5 @@
 # Versions from the local .venv that runs the demo (pip freeze, 2026-12-08).
-# Images install requirements-demo.txt with these pins so a rebuild gets the same stack.
+# Images install requirements.txt with these pins so a rebuild gets the same stack.
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0

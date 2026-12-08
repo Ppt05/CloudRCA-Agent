@@ -1,0 +1,9 @@
+case,split,difficulty,config,truth,ranking,hit_rank,citation_validity,llm_calls,total_tokens,seconds,partial,full_fallback,llm_fallbacks
+paymentFailure,dev,easy,B0,payment,checkout > frontend > payment > frontend-proxy > ad,3,,0,0,17.563,False,False,
+paymentFailure,dev,easy,B1,payment,payment > shipping > product-catalog > frontend-proxy > checkout,1,,0,0,17.563,True,False,
+adHighCpu,dev,hard,B0,ad,email > shipping > ad > product-catalog > frontend-proxy,3,,0,0,7.406,False,False,
+adHighCpu,dev,hard,B1,ad,ad > email > shipping > product-catalog > payment,1,,0,0,7.406,True,False,
+paymentFailure,dev,easy,B2,payment,,,,1,0,245.578,True,False,0
+paymentFailure,dev,easy,Full,payment,payment > shipping > product-catalog > frontend-proxy > checkout,1,,1,0,244.953,True,True,0
+adHighCpu,dev,hard,B2,ad,,,,1,0,255.0,True,False,0
+adHighCpu,dev,hard,Full,ad,ad > email > shipping > product-catalog > payment,1,,1,0,174.438,True,True,0

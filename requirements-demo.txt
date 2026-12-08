@@ -1,2 +1,0 @@
--r requirements-api.txt
-langgraph==1.2.25

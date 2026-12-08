@@ -1,12 +1,35 @@
+# Python
 __pycache__/
 *.py[cod]
 .venv/
+
+# Secrets: keys only live in .env (template: .env.example)
 .env
 .env.*
+!.env.example
+
+# Local runtime data (demo PostgreSQL, login, logs, screenshots)
 .local/
-frontend/node_modules/
+*.log
+
+# Git worktrees kept inside the repo
+.worktrees/
+
+# Frontend build/test output
+node_modules/
 frontend/.next/
+frontend/test-results/
+frontend/playwright-report/
+
+# Experiment data: raw captures, LLM runs and answer labels stay off Git
 datasets/snapshots/
 datasets/runs/
 datasets/labels/
 datasets/results_invalid_*/
+
+# Internal working notes (kept locally, not published)
+AGENTS.md
+docs/PLAN.md
+docs/PROGRESS.md
+docs/SNAPSHOTS.md
+docs/superpowers/
