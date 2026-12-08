@@ -121,7 +121,12 @@ def _save_calls(root: Path, case: str, config: str, log: list[dict], report) -> 
 def _aggregate(rows: list[dict], manual_scores: dict) -> dict:
     rankings, truths = [r["ranking"] for r in rows], [r["truth"] for r in rows]
     validity = [r["citation_validity"] for r in rows if r["citation_validity"] is not None]
-    mechanism = [manual_scores[r["case"]] for r in rows if r["config"] == "Full" and r["case"] in manual_scores]
+    # Manual mechanism scores (0 wrong, 1 partly, 2 right; rubric in docs/experiment-runbook.md):
+    # {"case": {"B2": 2, "Full": 1}}, or a bare number for Full only (older files).
+    def score(r):
+        value = manual_scores.get(r["case"])
+        return value.get(r["config"]) if isinstance(value, dict) else value if r["config"] == "Full" else None
+    mechanism = [score(r) for r in rows if score(r) is not None]
     return {"n": len(rows), "AC@1": ac_at_k(rankings, truths, 1), "AC@3": ac_at_k(rankings, truths, 3),
             "Avg@5": round(avg_at_k(rankings, truths, 5), 4),
             "citation_validity": round(mean(validity), 4) if validity else None,
