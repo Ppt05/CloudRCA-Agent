@@ -509,9 +509,24 @@ class AgentState(TypedDict, total=False):
     trace: dict
     context: dict
     report: dict
+    steps: int        # Full-Routed: router decisions taken
+    checked: list     # Full-Routed: [agent, hypothesis_id] pairs already run
+    route: dict       # Full-Routed: the router's current decision
+    seen: list        # Full-Routed: one-off observations already shown (dependencies, k8s context)
 
 
-def investigate(payload, correlation, calls, tools, event):
+ROUTED_STEPS = 6  # Full-Routed: at most six router decisions per session
+ROUTER_PROMPT = ('Decide the next investigation step and return {"action":"trace|context|replan|synthesize",'
+                 '"hypothesis_id":"H1","reason":"..."}. trace: check one hypothesis service\'s error traces and call links. '
+                 "context: check its logs, log templates and CPU/memory metrics. replan (at most once): revise the hypotheses "
+                 "when the checked ones found no support. synthesize: stop when a hypothesis is supported by two telemetry "
+                 "source types, or when no remaining step is likely to help. Do not repeat a step listed in checked.")
+
+
+def investigate(payload, correlation, calls, tools, event, routed=False):
+    """Fixed order (Full): coordinator -> trace -> logs_context [-> one re-plan] -> synthesizer.
+    routed=True (Full-Routed, ablation): after planning, an LLM router picks each next step (which agent on which
+    hypothesis, a re-plan, or stop), within ROUTED_STEPS and the same budget, tools and report validation."""
     services = tools.services
     notes = []
     overview = build_overview(correlation, payload)
@@ -647,7 +662,8 @@ def investigate(payload, correlation, calls, tools, event):
         room = max(0, min(10, TOOL_CALL_CAP - tools.budget.tool_calls))
         checked = {eid: tools.call("get_evidence", {"evidence_id": eid}, ("get_evidence",)) for eid in ids[:room]}
         confirmed = confirmed_hypotheses(state, correlation["evidence"], services)
-        data = {**{key: value for key, value in state.items() if key != "round"}, "schema": schema,
+        data = {**{key: value for key, value in state.items() if key not in {"round", "steps", "checked", "route", "seen"}},
+                "schema": schema,
                 "gaps": overview["gaps"], "checked_evidence": checked, "strongest_errors": errors,
                 "confirmed_hypotheses": confirmed}
         draft = ask_json("synthesizer", "Write concise RCA JSON matching the supplied schema: each text under 250 characters, at most 2 propagation claims, 2 alternatives, 5 gaps, 3 next steps. "
@@ -674,13 +690,111 @@ def investigate(payload, correlation, calls, tools, event):
                               "allowed_evidence_ids": list(dict.fromkeys([*ids, *checked, *(eid for item in confirmed for eid in item["evidence_ids"])]))}, limit=2000)
         raise ProviderUnavailable("report_validation_failed")
 
+    router_log = []  # Full-Routed: each decision, for the report and the thesis tables
+
+    def in_scope_hypotheses(state):
+        return [item for item in state["hypotheses"]["hypotheses"] if item["service"] in services]
+
+    def routed_coordinate(state):
+        update = coordinate(state)
+        if update["round"] > 1:  # new hypotheses reuse H1..H3: earlier findings move to "earlier" only
+            update.update(trace={"findings": []}, context={"findings": []}, checked=[])
+        return update
+
+    def route(state):
+        steps, checked = state.get("steps", 0), state.get("checked", [])
+        hypotheses = in_scope_hypotheses(state)
+        pending = [[agent, item["hypothesis_id"]] for item in hypotheses for agent in ("trace", "context")
+                   if [agent, item["hypothesis_id"]] not in checked]
+        budget = calls.budget
+        # One router call and one agent call, then room for synthesis and one repair; tools for one step + 4 checks.
+        fits = (steps < ROUTED_STEPS and budget.llm_calls + 2 + 2 <= LLM_CALL_CAP
+                and budget.tool_calls + 7 + 4 <= TOOL_CALL_CAP
+                and budget.input_bytes + 2 * REPLAN_BYTES + 2 * SYNTHESIS_BYTES <= INPUT_BYTES_CAP)
+        can_replan = state.get("round", 1) == 1 and budget.llm_calls + 3 + 2 <= LLM_CALL_CAP
+        if not fits or (not pending and not can_replan):
+            notes.append("router_stopped_budget" if pending and not fits else "router_stopped_no_steps")
+            router_log.append({"action": "synthesize", "forced": True})
+            return {"route": {"action": "synthesize"}, "steps": steps}
+        findings = {"trace": brief_findings(state.get("trace")), "logs_context": brief_findings(state.get("context"))}
+        try:
+            value = ask_json("router", ROUTER_PROMPT,
+                             {"hypotheses": hypotheses, "findings": findings, "checked": checked,
+                              "steps_left": ROUTED_STEPS - steps, "replan_available": can_replan}, limit=300)
+        except ValueError:
+            value = {}
+        action, hid = value.get("action"), value.get("hypothesis_id")
+        if action in {"trace", "context"} and [action, hid] in pending:
+            decision = {"action": action, "hypothesis_id": hid}
+        elif action == "replan" and can_replan:
+            decision = {"action": "replan"}
+        elif action == "synthesize":
+            decision = {"action": "synthesize"}
+        else:  # unusable reply: take the next unchecked step in hypothesis order
+            notes.append("router_fallback")
+            decision = {"action": pending[0][0], "hypothesis_id": pending[0][1]} if pending else {"action": "synthesize"}
+        router_log.append(decision)
+        return {"route": decision, "steps": steps + 1}
+
+    def focus(state):
+        hid = state["route"]["hypothesis_id"]
+        return hid, next(item["service"] for item in in_scope_hypotheses(state) if item["hypothesis_id"] == hid)
+
+    def merged(state, role, value):
+        return {"findings": [*(state.get(role) or {}).get("findings", []), *value.get("findings", [])]}
+
+    def routed_trace(state):
+        hid, service = focus(state)
+        found = tools.call("find_traces", {"service": service, "only_errors": True}, TRACE_TOOLS)
+        if not found.get("items"):
+            found = tools.call("find_traces", {"service": service}, TRACE_TOOLS)
+        observations, seen = {"traces": brief_traces(found)}, list(state.get("seen", []))
+        if "dependencies" not in seen:
+            observations["dependencies"] = brief_dependencies(tools.call("get_service_dependencies", {}, TRACE_TOOLS), [service])
+            seen.append("dependencies")
+        if found.get("items"):
+            observations["trace"] = brief_spans(tools.call("get_trace", {"trace_id": found["items"][0]["trace_id"]}, TRACE_TOOLS))
+        value = ask_json("trace", f'Verify hypothesis {hid} from these read-only trace observations. Return {{"findings":[{{"hypothesis_id":"{hid}","verdict":"supports|refutes|inconclusive","text":"...","evidence_ids":[]}}]}}.',
+                         {"hypotheses": state["hypotheses"], "focus": hid, "observations": observations})
+        return {"trace": merged(state, "trace", value), "checked": [*state.get("checked", []), ["trace", hid]], "seen": seen}
+
+    def routed_context(state):
+        hid, service = focus(state)
+        scope = {"start": payload.baseline[0] if payload.baseline else payload.window[0], "end": payload.window[1]}
+        scoped = {**scope, "service": service}
+        observations = {"search_logs": brief_logs(tools.call("search_logs", scoped, CONTEXT_TOOLS)),
+                        "get_log_templates": brief_templates(tools.call("get_log_templates", scoped, CONTEXT_TOOLS))}
+        seen = list(state.get("seen", []))
+        if "k8s" not in seen:
+            observations["get_k8s_context"] = tools.call("get_k8s_context", {}, CONTEXT_TOOLS)
+            observations["get_k8s_events"] = brief_events(tools.call("get_k8s_events", scope, CONTEXT_TOOLS))
+            seen.append("k8s")
+        observations["metrics"] = [brief_metric(tools.call("query_metric", {**scoped, "metric_key": resource}, CONTEXT_TOOLS))
+                                   for resource in ("cpu", "memory")]
+        value = ask_json("logs_context", f'Verify hypothesis {hid} from these read-only observations. Return {{"findings":[{{"hypothesis_id":"{hid}","verdict":"supports|refutes|inconclusive","text":"...","evidence_ids":[]}}]}}.',
+                         {"hypotheses": state["hypotheses"], "focus": hid, "observations": observations})
+        return {"context": merged(state, "context", value), "checked": [*state.get("checked", []), ["context", hid]],
+                "seen": seen}
+
     graph = StateGraph(AgentState)
-    for name, node in (("coordinator", coordinate), ("trace", trace), ("logs_context", context), ("synthesizer", synthesize)):
-        graph.add_node(name, node)
-    graph.add_edge(START, "coordinator")
-    graph.add_edge("coordinator", "trace")
-    graph.add_edge("trace", "logs_context")
-    graph.add_conditional_edges("logs_context", after_context, {"coordinator": "coordinator", "synthesizer": "synthesizer"})
+    if not routed:
+        for name, node in (("coordinator", coordinate), ("trace", trace), ("logs_context", context), ("synthesizer", synthesize)):
+            graph.add_node(name, node)
+        graph.add_edge(START, "coordinator")
+        graph.add_edge("coordinator", "trace")
+        graph.add_edge("trace", "logs_context")
+        graph.add_conditional_edges("logs_context", after_context, {"coordinator": "coordinator", "synthesizer": "synthesizer"})
+    else:
+        for name, node in (("coordinator", routed_coordinate), ("router", route), ("trace", routed_trace),
+                           ("logs_context", routed_context), ("synthesizer", synthesize)):
+            graph.add_node(name, node)
+        graph.add_edge(START, "coordinator")
+        graph.add_edge("coordinator", "router")
+        graph.add_conditional_edges("router", lambda state: state["route"]["action"],
+                                    {"trace": "trace", "context": "logs_context", "replan": "coordinator",
+                                     "synthesize": "synthesizer"})
+        graph.add_edge("trace", "router")
+        graph.add_edge("logs_context", "router")
     graph.add_edge("synthesizer", END)
     try:
         report = graph.compile().invoke({})["report"]
@@ -697,4 +811,6 @@ def investigate(payload, correlation, calls, tools, event):
     report["budget"] = {"llm_calls": calls.budget.llm_calls, "tool_calls": calls.budget.tool_calls,
                         "conservative_input_bytes": calls.budget.input_bytes, "llm_fallbacks": fallbacks,
                         "feedback_round": "feedback_round_used" in notes}
+    if routed:
+        report["budget"]["router_decisions"] = router_log
     return report

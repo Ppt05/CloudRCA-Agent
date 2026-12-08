@@ -141,6 +141,12 @@ Tính tự động cho B2 và Full, không gọi LLM; B0/B1 để trống. `--re
 | Propagation | Tỉ lệ claim propagation của bản nháp đầu đi theo một cạnh gọi có thật và trích ít nhất 1 span lỗi trong W |
 | AC@1/1K tok | AC@1 của nhóm chia cho (token trung bình / 1000); chỉ mang tính chỉ báo với 6 ca |
 
+## 5. Biến thể Full-Routed (ablation, chạy sau khi chốt)
+
+Cùng snapshot, model (`single_groq`), tool, ngân sách và `validate_report` với Full; chỉ khác cách điều phối. Sau bước lập giả thuyết, một lượt LLM `router` chọn bước tiếp theo: `trace` hoặc `context` trên một giả thuyết, `replan` (tối đa 1 lần) hoặc `synthesize`. Tối đa 6 quyết định; hết ngân sách thì tự chuyển sang tổng hợp. Lựa chọn không hợp lệ hoặc lặp lại thì lấy bước chưa chạy kế tiếp (ghi `router_fallback` vào gaps). Các quyết định nằm ở `budget.router_decisions` trong report.
+
+Không chạy mặc định. Chạy riêng: `python -B -m eval.run --split dev --configs Full-Routed` (lời gọi lưu ở `datasets/runs/<ca>/Full-Routed-*.json`). So sánh với Full trong cùng bảng, báo cáo là ablation thăm dò.
+
 ## Ghi chú
 
 - Export ngay sau khi tắt cờ: Kubernetes chỉ giữ event khoảng 1 giờ.
