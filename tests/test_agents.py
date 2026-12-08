@@ -175,7 +175,7 @@ class AgentTests(unittest.TestCase):
     def test_payment_required_and_non_groq_429_do_not_wait(self):
         for provider_settings, role, code in (
                 (Settings(groq_api_key=SecretStr('synthetic-groq')), 'test', 402),
-                (Settings(groq_api_key=SecretStr('synthetic-groq'), gemini_api_key=SecretStr('synthetic-gemini'),
+                (Settings(gemini_api_key=SecretStr('synthetic-gemini'),  # no Groq key: no fallback target
                           gemini_model='gemini-4-hydrogen'), 'coordinator', 429)):
             with patch('backend.llm._request', side_effect=[httpx.Response(code, headers={'retry-after': '1'})]) as network, \
                     patch('backend.llm.time.sleep') as sleep:
@@ -251,10 +251,10 @@ class AgentTests(unittest.TestCase):
         with patch('backend.llm._request',side_effect=post):
             replies = [client.ask(role,[{'role':'user','content':'Return JSON'}])
                        for role in ('coordinator','trace','logs_context','synthesizer','synthesizer_repair')]
-            with self.assertRaises(BudgetExceeded):
-                client.ask('b2',[{'role':'user','content':'Return JSON'}])  # two calls per key per session
+            client.ask('b2',[{'role':'user','content':'Return JSON'}])  # key 2 used twice: Groq takes over
         self.assertEqual(json.loads(replies[3]['content']), {'a': 1})
-        self.assertEqual([item[-2] for item in saved],['gemini','groq','openrouter','openrouter_2','openrouter_2'])
+        self.assertEqual([item[-2] for item in saved],['gemini','groq','openrouter','openrouter_2','openrouter_2','groq'])
+        self.assertEqual(client.budget.fallbacks[0]['reason'], 'openrouter_2_session_budget_exhausted')
         self.assertEqual(saved[3][-1], 'nvidia/nemotron-3-ultra-550b-a55b:free')
         self.assertNotIn('reasoning_details',json.dumps(saved))
 
@@ -267,12 +267,12 @@ class AgentTests(unittest.TestCase):
                 ModelCalls(settings,Budget(),nullcontext,lambda *args:saved.append(args)).ask('synthesizer',[{'role':'user','content':'x'}])
         self.assertEqual(saved[-1][4:6], ('openrouter_2_json_unparseable', 'openrouter_2'))
 
-    def test_missing_openrouter_key_does_not_fall_back_and_legacy_groq_cassette_replays(self):
+    def test_missing_openrouter_key_without_groq_key_stops_and_legacy_groq_cassette_replays(self):
         with patch('backend.llm._request') as network:
             with self.assertRaisesRegex(ProviderUnavailable,'openrouter_2_key_not_configured'):
-                ModelCalls(Settings(groq_api_key=SecretStr('synthetic-key')),Budget(),nullcontext,lambda *args:None).ask('synthesizer',[])
+                ModelCalls(Settings(),Budget(),nullcontext,lambda *args:None).ask('synthesizer',[])
             with self.assertRaisesRegex(ProviderUnavailable,'openrouter_key_not_configured'):
-                ModelCalls(Settings(groq_api_key=SecretStr('synthetic-key')),Budget(),nullcontext,lambda *args:None).ask('logs_context',[])
+                ModelCalls(Settings(),Budget(),nullcontext,lambda *args:None).ask('logs_context',[])
             network.assert_not_called()
         from hashlib import sha256
         messages=[{'role':'user','content':'Return JSON'}]
@@ -283,8 +283,8 @@ class AgentTests(unittest.TestCase):
         with patch('backend.llm._request',side_effect=AssertionError('No network')):
             self.assertEqual(ModelCalls(Settings(),Budget(),nullcontext,lambda *args:None,cassette).ask('synthesizer',messages),{'content':'{}'})
 
-    def test_openrouter_quota_stops_immediately_without_switching_provider(self):
-        calls = ModelCalls(Settings(groq_api_key=SecretStr('synthetic-groq'),openrouter_api_key=SecretStr('synthetic-router')),
+    def test_openrouter_quota_stops_immediately_without_retrying_openrouter(self):
+        calls = ModelCalls(Settings(openrouter_api_key=SecretStr('synthetic-router')),
                            Budget(),nullcontext,lambda *args:None)
         with patch('backend.llm._request',return_value=httpx.Response(429)) as network, patch('backend.llm.time.sleep'):
             with self.assertRaisesRegex(ProviderUnavailable,'quota_exhausted'):
@@ -293,11 +293,68 @@ class AgentTests(unittest.TestCase):
             self.assertTrue(all(args.args[0].startswith('https://openrouter.ai/') for args in network.call_args_list))
         self.assertEqual(calls.budget.openrouter_calls,1)
 
+    def test_demo_mixed_falls_back_to_groq_for_each_provider_and_records_it(self):
+        settings = Settings(groq_api_key=SecretStr('synthetic-groq'), openrouter_api_key=SecretStr('synthetic-router'),
+                            openrouter_api_key_2=SecretStr('synthetic-router-two'),
+                            gemini_api_key=SecretStr('synthetic-gemini'), gemini_model='gemini-4-hydrogen')
+        ok = httpx.Response(200, json={'choices':[{'message':{'content':'{"ok": true}'}}]})
+        cases = (('coordinator', 'gemini', httpx.Response(503), 'gemini_http_503'),
+                 ('logs_context', 'openrouter', httpx.Response(402), 'payment_required'),
+                 ('synthesizer', 'openrouter_2', httpx.Response(200, json={'choices':[{'message':{'content':'no json here'}}]}),
+                  'openrouter_2_json_unparseable'))
+        for role, provider, failure, reason in cases:
+            with self.subTest(provider=provider):
+                saved = []
+                calls = ModelCalls(settings, Budget(), nullcontext, lambda *args: saved.append(args))
+                def post(url, **kwargs):
+                    return ok if url.startswith('https://api.groq.com/') else failure
+                with patch('backend.llm._request', side_effect=post), patch('backend.llm.time.sleep'):
+                    self.assertEqual(json.loads(calls.ask(role, [{'role':'user','content':'Return JSON'}])['content']), {'ok': True})
+                self.assertEqual(saved[-1][-2:], ('groq', 'openai/gpt-oss-120b'))
+                self.assertEqual(saved[-1][3]['fallback_from'], provider)
+                self.assertEqual(saved[0][4:6], (reason, provider))
+                self.assertEqual(calls.budget.fallbacks, [{'role': role, 'from': provider, 'reason': reason}])
+
+    def test_single_groq_never_falls_back_and_security_rejections_never_fall_back(self):
+        settings = Settings(groq_api_key=SecretStr('synthetic-groq'), openrouter_api_key=SecretStr('synthetic-router'),
+                            llm_profile='single_groq')
+        with patch('backend.llm._request', return_value=httpx.Response(402)) as network:
+            with self.assertRaisesRegex(ProviderUnavailable, 'payment_required'):
+                ModelCalls(settings, Budget(), nullcontext, lambda *args: None).ask('synthesizer', [{'role':'user','content':'x'}])
+            self.assertTrue(all(args.args[0].startswith('https://api.groq.com/') for args in network.call_args_list))
+        mixed = Settings(groq_api_key=SecretStr('synthetic-groq'), openrouter_api_key=SecretStr('synthetic-router'))
+        with patch('backend.llm._request') as network:
+            with self.assertRaisesRegex(ProviderUnavailable, 'credential_in_input_rejected'):
+                ModelCalls(mixed, Budget(), nullcontext, lambda *args: None).ask('logs_context', [{'role':'user','content':'synthetic-router'}])
+            network.assert_not_called()
+
+    def test_fallback_is_reported_in_gaps_and_budget(self):
+        settings = Settings(groq_api_key=SecretStr('synthetic-groq'), gemini_api_key=SecretStr('synthetic-gemini'),
+                            gemini_model='gemini-4-hydrogen', openrouter_api_key=SecretStr('synthetic-router'),
+                            openrouter_api_key_2=SecretStr('synthetic-router-two'))
+        budget = Budget()
+        calls = ModelCalls(settings, budget, nullcontext, lambda *args: None)
+        tools = SnapshotTools(self.correlation, self.payload, budget, nullcontext, lambda *args: None)
+        replies = {'coordinator': {'hypotheses': []}, 'synthesizer': {'summary': {'text': 's', 'evidence_ids': []}, 'root_cause': None,
+                   'propagation': [], 'alternatives': [], 'gaps': [], 'next_steps': []}}
+        def post(url, **kwargs):
+            if url.startswith('https://generativelanguage.googleapis.com/'):
+                return httpx.Response(503)
+            system = kwargs['json']['messages'][0]['content']
+            content = replies['coordinator'] if 'hypotheses' in system else replies['synthesizer'] if 'RCA JSON' in system else {'findings': []}
+            return httpx.Response(200, json={'choices':[{'message':{'content':json.dumps(content)}}]})
+        with patch('backend.llm._request', side_effect=post), patch('backend.llm.time.sleep'):
+            report = investigate(self.payload, self.correlation, calls, tools, lambda *args: None)
+        self.assertIsNone(report.get('incomplete_reason'))
+        self.assertIn('llm_fallback:coordinator:gemini->groq', report['gaps'])
+        self.assertEqual(report['budget']['llm_fallbacks'], [{'role': 'coordinator', 'from': 'gemini', 'reason': 'gemini_http_503'}])
+
     def test_quota_and_payment_errors_stop_graph_without_retry_or_downstream_calls(self):
         settings = Settings(groq_api_key=SecretStr('synthetic-groq'), openrouter_api_key=SecretStr('synthetic-router'),
                             openrouter_api_key_2=SecretStr('synthetic-router-two'),
                             gemini_api_key=SecretStr('synthetic-gemini'), gemini_model='gemini-4-hydrogen')
-        for provider in ('gemini', 'groq', 'openrouter', 'openrouter_2'):
+        # Gemini/OpenRouter errors fall back to Groq in demo_mixed (see the fallback tests); Groq has no fallback.
+        for provider in ('groq',):
             for status, reason in ((429, 'quota_exhausted'), (402, 'payment_required')):
                 if provider == 'groq' and status == 429:
                     continue  # groq 429 now waits for its reset window: see test_groq_429_* tests
@@ -322,13 +379,19 @@ class AgentTests(unittest.TestCase):
                                      ['coordinator','trace','logs_context','synthesizer'][:len(before_error)+1])
                     sleep.assert_not_called()
 
-    def test_missing_gemini_config_stops_before_network_without_groq_fallback(self):
+    def test_missing_gemini_config_never_reaches_gemini_and_falls_back_to_groq(self):
+        ok = httpx.Response(200, json={'choices':[{'message':{'content':'{}'}}]})
         for settings, reason in (
             (Settings(groq_api_key=SecretStr('synthetic-groq')), 'gemini_model_not_configured'),
             (Settings(gemini_model='gemini-4-hydrogen', groq_api_key=SecretStr('synthetic-groq')), 'gemini_key_not_configured')):
-            with self.subTest(reason=reason), patch('backend.llm._request') as network:
+            with self.subTest(reason=reason), patch('backend.llm._request', return_value=ok) as network:
+                calls = ModelCalls(settings,Budget(),nullcontext,lambda *args:None)
+                calls.ask('coordinator', [])
+                self.assertTrue(all(args.args[0].startswith('https://api.groq.com/') for args in network.call_args_list))
+                self.assertEqual(calls.budget.fallbacks[0]['reason'], reason)
+            with self.subTest(reason=reason, groq=False), patch('backend.llm._request') as network:
                 with self.assertRaisesRegex(ProviderUnavailable, reason):
-                    ModelCalls(settings,Budget(),nullcontext,lambda *args:None).ask('coordinator', [])
+                    ModelCalls(settings.model_copy(update={'groq_api_key': None}),Budget(),nullcontext,lambda *args:None).ask('coordinator', [])
                 network.assert_not_called()
 
     def test_gemini_record_replays_original_model_without_keys_after_config_changes(self):

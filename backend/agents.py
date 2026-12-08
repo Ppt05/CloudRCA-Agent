@@ -450,6 +450,8 @@ def investigate(payload, correlation, calls, tools, event):
     report["gaps"] = list(dict.fromkeys(report["gaps"] + [gap["reason"] for gap in correlation["gaps"]]))
     report["validation"] = {"citation_integrity_checked": True, "causal_support_independently_verified": False,
                             "claims_removed": bool(report.pop("claims_removed", False))}
+    fallbacks = list(getattr(calls.budget, "fallbacks", []))
+    report["gaps"] = list(dict.fromkeys(report["gaps"] + [f"llm_fallback:{item['role']}:{item['from']}->groq" for item in fallbacks]))
     report["budget"] = {"llm_calls": calls.budget.llm_calls, "tool_calls": calls.budget.tool_calls,
-                        "conservative_input_bytes": calls.budget.input_bytes}
+                        "conservative_input_bytes": calls.budget.input_bytes, "llm_fallbacks": fallbacks}
     return report
