@@ -61,7 +61,8 @@ class AgentTests(unittest.TestCase):
         self.assertIsNotNone(validate_report(draft, registry, self.tools.services)[0]['root_cause'])
 
     def test_real_langgraph_visits_four_roles_with_explicit_scripted_fixture(self):
-        replies = [{'hypotheses':[]}, {'findings':[]}, {'findings':[]},
+        replies = [{'hypotheses':[]}, {'findings':[{'hypothesis_id':'H1','verdict':'supports','text':'t','evidence_ids':[]}]},
+                   {'findings':[]},
                    {'summary':{'text':'No conclusion','evidence_ids':[]}, 'root_cause':None,
                     'propagation':[], 'alternatives':[], 'gaps':[], 'next_steps':[]}]
         class FixtureCalls:
@@ -341,7 +342,8 @@ class AgentTests(unittest.TestCase):
             if url.startswith('https://generativelanguage.googleapis.com/'):
                 return httpx.Response(503)
             system = kwargs['json']['messages'][0]['content']
-            content = replies['coordinator'] if 'hypotheses' in system else replies['synthesizer'] if 'RCA JSON' in system else {'findings': []}
+            content = (replies['coordinator'] if system.startswith('You investigate') and 'Propose' in system else replies['synthesizer'] if 'RCA JSON' in system
+                       else {'findings': [{'hypothesis_id': 'H1', 'verdict': 'supports', 'text': 't', 'evidence_ids': []}]})
             return httpx.Response(200, json={'choices':[{'message':{'content':json.dumps(content)}}]})
         with patch('backend.llm._request', side_effect=post), patch('backend.llm.time.sleep'):
             report = investigate(self.payload, self.correlation, calls, tools, lambda *args: None)
@@ -639,14 +641,16 @@ class RequestSizeTests(unittest.TestCase):
                 'gaps': [{'reason': 'r'}], 'evidence': {}}
 
     def run_investigation(self):
-        sent = {}
+        sent, every = {}, []
+        self.every = every
 
         class Calls:
             budget = Budget(limit_s=900)
 
             def ask(self, role, messages, **kwargs):
                 self.budget.reserve_llm({'messages': messages})
-                sent[role] = messages
+                sent.setdefault(role, messages)
+                every.append((role, messages))
                 replies = {'coordinator': {'hypotheses': [{'service': 'payment', 'mechanism': 'errors'}]},
                            'synthesizer': {'summary': {'text': 's', 'evidence_ids': []}, 'root_cause': None,
                                            'propagation': [], 'alternatives': [], 'gaps': [], 'next_steps': []}}
@@ -658,11 +662,12 @@ class RequestSizeTests(unittest.TestCase):
     def test_each_agent_request_under_15kb_and_session_under_60kb(self):
         report, sent = self.run_investigation()
         self.assertIsNone(report.get('incomplete_reason'))
-        sizes = {role: len(json.dumps(messages, ensure_ascii=False).encode()) for role, messages in sent.items()}
-        self.assertEqual(set(sizes), {'coordinator', 'trace', 'logs_context', 'synthesizer'})
-        for role, size in sizes.items():
+        sizes = [(role, len(json.dumps(messages, ensure_ascii=False).encode())) for role, messages in self.every]
+        # No hypothesis is supported in this fixture, so the one feedback round runs as well.
+        self.assertEqual([role for role, _ in sizes], ['coordinator', 'trace', 'logs_context'] * 2 + ['synthesizer'])
+        for role, size in sizes:
             self.assertLess(size, 15_000, role)
-        self.assertLess(sum(sizes.values()), 60_000)
+        self.assertLess(sum(size for _, size in sizes), 60_000)
 
     def test_overview_top5_with_two_evidence_ids(self):
         from backend.agents import build_overview
@@ -686,3 +691,113 @@ class RequestSizeTests(unittest.TestCase):
         self.assertLessEqual(len(logs['search_logs']['items']), 12)
         self.assertTrue(all(len(item['body']) <= 200 for item in logs['search_logs']['items']))
         self.assertTrue(all(set(view['by_scope']) == {'B', 'W'} for view in logs['metrics']))
+
+
+def _scripted(replies, seen=None, budget=None):
+    class Calls:
+        def __init__(self):
+            self.budget = budget or Budget()
+
+        def ask(self, role, messages, **kwargs):
+            self.budget.reserve_llm({'messages': messages})
+            if seen is not None:
+                seen.append((role, messages))
+            return {'role': 'assistant', 'content': json.dumps(replies[role].pop(0))}
+    return Calls()
+
+
+_NO_CONCLUSION = {'summary': {'text': 'none', 'evidence_ids': []}, 'root_cause': None,
+                  'propagation': [], 'alternatives': [], 'gaps': [], 'next_steps': []}
+
+
+class FeedbackLoopTests(unittest.TestCase):
+    """One coordinator re-plan when no hypothesis is supported; strongest error evidence is computed by code."""
+
+    def setUp(self):
+        self.payload = demo_request()
+        self.correlation = analyze_input(self.payload)
+
+    def run_graph(self, trace_findings, budget=None):
+        seen, events = [], []
+        replies = {'coordinator': [{'hypotheses': [{'service': 'checkout', 'mechanism': 'slow calls'}]},
+                                   {'hypotheses': [{'service': 'payment', 'mechanism': 'failed requests'}]}],
+                   'trace': [{'findings': trace_findings}, {'findings': []}],
+                   'logs_context': [{'findings': []}, {'findings': []}],
+                   'synthesizer': [dict(_NO_CONCLUSION)]}
+        calls = _scripted(replies, seen, budget)
+        tools = SnapshotTools(self.correlation, self.payload, calls.budget, nullcontext, lambda *a: None)
+        report = investigate(self.payload, self.correlation, calls, tools, lambda *a: events.append(a))
+        return report, seen, [e[1] for e in events if e[0] == 'agent']
+
+    def test_no_supported_hypothesis_replans_once_with_observations_and_strongest_errors(self):
+        report, seen, roles = self.run_graph([{'hypothesis_id': 'H1', 'verdict': 'inconclusive', 'text': 't', 'evidence_ids': []}])
+        self.assertEqual(roles, ['coordinator', 'trace', 'logs_context', 'coordinator', 'trace', 'logs_context', 'synthesizer'])
+        second = json.loads(seen[3][1][1]['content'])
+        self.assertEqual(second['previous_round']['hypotheses'][0]['mechanism'], 'slow calls')
+        self.assertIn('trace', second['previous_round'])
+        self.assertIn('strongest_errors', second)
+        self.assertIn('feedback_round_used', report['gaps'])
+        self.assertTrue(report['budget']['feedback_round'])
+        synth = json.loads(seen[-1][1][1]['content'])
+        self.assertIn('strongest_errors', synth)
+        self.assertEqual(synth['hypotheses']['hypotheses'][0]['mechanism'], 'failed requests')
+
+    def test_supported_hypothesis_goes_straight_to_synthesis(self):
+        report, _, roles = self.run_graph([{'hypothesis_id': 'H1', 'verdict': 'supports', 'text': 't', 'evidence_ids': []}])
+        self.assertEqual(roles, ['coordinator', 'trace', 'logs_context', 'synthesizer'])
+        self.assertFalse(report['budget']['feedback_round'])
+
+    def test_replan_is_skipped_with_a_warning_when_the_budget_cannot_fit_it(self):
+        report, _, roles = self.run_graph([], budget=Budget(llm_calls=6))
+        self.assertEqual(roles, ['coordinator', 'trace', 'logs_context', 'synthesizer'])
+        self.assertIn('feedback_round_skipped_budget', report['gaps'])
+
+    def test_coordinator_prompt_asks_for_error_and_latency_hypotheses_without_case_names(self):
+        _, seen, _ = self.run_graph([{'hypothesis_id': 'H1', 'verdict': 'supports', 'text': 't', 'evidence_ids': []}])
+        system = seen[0][1][0]['content'].lower()
+        for word in ('error', 'latency', 'resource'):
+            self.assertIn(word, system)
+        from backend.llm import _LABEL
+        self.assertIsNone(_LABEL.search(system))
+        for service in ('payment', 'checkout', 'cart', 'ad service', 'product-catalog'):
+            self.assertNotIn(service, system)
+
+    def test_strongest_errors_rank_by_increase_in_window_and_cap(self):
+        from backend.agents import strongest_errors
+        evidence = {}
+        def span(n, service, scope, error=True):
+            evidence[f'ev:span:{n}'] = {'source': 'jaeger_snapshot', 'service': service, 'scope': scope,
+                                        'operation_name': 'op-' + service, 'error_marked': error,
+                                        'tags': [{'key': 'otel.status_description', 'value': 'boom ' + service}]}
+        def log(n, service, scope, body, severity='warn'):
+            evidence[f'ev:log:{n}'] = {'source': 'normalized_log_snapshot', 'service': service, 'scope': scope,
+                                       'severity': severity, 'body': body, 'exception_type': None}
+        n = 0
+        for service, w, b in (('a', 9, 0), ('b', 3, 0), ('c', 4, 4)):
+            for _ in range(w):
+                n += 1; span(n, service, 'W')
+            for _ in range(b):
+                n += 1; span(n, service, 'B')
+        for _ in range(6):
+            n += 1; log(n, 'a', 'W', 'request failed: invalid input')
+        n += 1; log(n, 'z', 'W', 'routine message', severity='info')
+        view = strongest_errors({'evidence': evidence}, cap=5)
+        self.assertEqual([row['service'] for row in view['error_spans']], ['a', 'b'])  # c did not increase
+        self.assertEqual(view['error_spans'][0]['W'], 9)
+        self.assertEqual(view['error_spans'][0]['status'], 'boom a')
+        self.assertTrue(view['error_spans'][0]['evidence_id'].startswith('ev:span:'))
+        self.assertEqual([row['service'] for row in view['error_logs']], ['a'])
+        self.assertLess(len(json.dumps(view)), 4000)
+
+    def test_strongest_errors_prefer_where_the_error_is_raised_on_ties(self):
+        from backend.agents import strongest_errors
+        evidence = {}
+        for n in range(3):
+            child, parent = f'ev:span:c{n}', f'ev:span:p{n}'
+            evidence[parent] = {'source': 'jaeger_snapshot', 'service': 'aaa-caller', 'scope': 'W', 'operation_name': 'call',
+                                'error_marked': True, 'child_evidence_ids': [child], 'tags': []}
+            evidence[child] = {'source': 'jaeger_snapshot', 'service': 'zzz-callee', 'scope': 'W', 'operation_name': 'serve',
+                               'error_marked': True, 'child_evidence_ids': [], 'tags': []}
+        view = strongest_errors({'evidence': evidence}, cap=1)
+        self.assertEqual(view['error_spans'][0]['service'], 'zzz-callee')
+        self.assertEqual(view['error_spans'][0]['origin_W'], 3)
