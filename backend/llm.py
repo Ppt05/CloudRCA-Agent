@@ -17,6 +17,9 @@ MODEL = "openai/gpt-oss-120b"
 OPENROUTER_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 # Second OpenRouter account: a larger reasoning model without JSON mode (response_format unsupported).
 OPENROUTER_MODEL_2 = "nvidia/nemotron-3-ultra-550b-a55b:free"
+# Quota fallback: the same open-weight model as Groq, served free by OpenRouter (checked 08/12/2026).
+OPENROUTER_OSS_MODEL = "openai/gpt-oss-120b:free"
+QUOTA_FALLBACK_CHAIN = ("openrouter_oss", "gemini")
 OPENROUTER_2_TIMEOUT_S = 90.0
 OPENROUTER_2_REASONING_TOKENS = 4000
 _LABEL = re.compile(r"feature_flag[\w.]*|ground_truth|scenario_name|scenario_id|flagd|paymentFailure|adHighCpu|paymentUnreachable|"
@@ -103,6 +106,13 @@ def _rate_limit_delay(headers, waits):
     return min(GROQ_429_MAX_WAIT_S, max(1.0, reset if reset is not None else 2.0 ** (waits + 1)))
 
 
+def _daily_limit(headers):
+    try:
+        return float(headers.get("retry-after", "")) > GROQ_429_MAX_WAIT_S
+    except ValueError:
+        return False
+
+
 def _session_seconds():
     try:
         return float(os.environ.get("CLOUDRCA_SESSION_SECONDS", "") or 300)
@@ -172,13 +182,42 @@ class ModelCalls:
             save(role, digest, message, usage, error, provider, model)
         self.save = recorded
 
+    def _quota_fallback_on(self):
+        value = getattr(self.settings, "quota_fallback", None)
+        return value if value is not None else getattr(self.settings, "llm_profile", "demo_mixed") != "single_groq"
+
+    def _quota_targets(self):
+        keys = {"openrouter_oss": getattr(self.settings, "openrouter_api_key", None),
+                "gemini": getattr(self.settings, "gemini_api_key", None) and getattr(self.settings, "gemini_model", None)}
+        return [name for name in QUOTA_FALLBACK_CHAIN if self.replay or keys[name]]
+
+    def _after_groq_quota(self, role, messages, limit, error):
+        """Groq's quota is spent: retry this role on the next provider in QUOTA_FALLBACK_CHAIN that answers.
+        Later groq-routed roles of the session skip Groq. Every call keeps its own provider and model."""
+        self.groq_exhausted = True
+        for target in self._quota_targets():
+            self.budget.fallbacks.append({"role": role, "from": "groq", "to": target, "reason": str(error)})
+            self._fallback_from = "groq"
+            try:
+                return self._ask(role, messages, limit=limit, provider=target)
+            except (ProviderUnavailable, BudgetExceeded) as failure:
+                if str(failure) in _NO_FALLBACK:
+                    raise
+            finally:
+                self._fallback_from = None
+        raise error
+
     def ask(self, role, messages, *, limit=1000):
         single = getattr(self.settings, "llm_profile", "demo_mixed") == "single_groq"
+        if getattr(self, "groq_exhausted", False) and self._route(role) == "groq" and self._quota_fallback_on():
+            return self._after_groq_quota(role, messages, limit, ProviderUnavailable("quota_exhausted"))
         try:
             return self._ask(role, messages, limit=limit)
         except (ProviderUnavailable, BudgetExceeded) as error:
             provider = getattr(error, "provider", None)
             reason = str(error)
+            if provider == "groq" and reason == "quota_exhausted" and self._quota_fallback_on():
+                return self._after_groq_quota(role, messages, limit, error)
             if (single or provider in (None, "groq") or reason in _NO_FALLBACK
                     or getattr(self.settings, "groq_api_key", None) is None and not self.replay):
                 raise
@@ -197,24 +236,28 @@ class ModelCalls:
                 error.provider = self._last_provider
             raise
 
+    def _route(self, role):
+        if getattr(self.settings, "llm_profile", "demo_mixed") == "single_groq":
+            return "groq"  # D-02: one model for every role and every compared method.
+        # demo_mixed: Gemini proposes, Groq checks traces, OpenRouter account 1 checks logs/context,
+        # OpenRouter account 2 (largest free reasoning model) synthesizes, repairs and runs B2.
+        return {"coordinator": "gemini", "trace": "groq", "logs_context": "openrouter"}.get(
+            role, "openrouter_2" if role in {"synthesizer", "synthesizer_repair", "b2"} else "groq")
+
     def _call(self, role, messages, *, limit=1000, provider=None):
         messages = safe_content(messages)
         self._last_provider = None
-        if provider is None and getattr(self.settings, "llm_profile", "demo_mixed") == "single_groq":
-            provider = "groq"  # D-02: one model for every role and every compared method.
-        elif provider is None:
-            # demo_mixed: Gemini proposes, Groq checks traces, OpenRouter account 1 checks logs/context,
-            # OpenRouter account 2 (largest free reasoning model) synthesizes, repairs and runs B2.
-            provider = {"coordinator": "gemini", "trace": "groq", "logs_context": "openrouter"}.get(
-                role, "openrouter_2" if role in {"synthesizer", "synthesizer_repair", "b2"} else "groq")
+        if provider is None:
+            provider = self._route(role)
         if self.replay:
             provider = self.replay[0].get("provider", "groq")
-        if provider not in {"groq", "openrouter", "openrouter_2", "gemini"}:
+        if provider not in {"groq", "openrouter", "openrouter_2", "openrouter_oss", "gemini"}:
             raise ProviderUnavailable("cassette_provider_unsupported")
         self._last_provider = provider
         model = {"gemini": self.settings.gemini_model,
                  "openrouter": getattr(self.settings, "openrouter_model", None) or OPENROUTER_MODEL,
-                 "openrouter_2": getattr(self.settings, "openrouter_model_2", None) or OPENROUTER_MODEL_2}.get(provider, MODEL)
+                 "openrouter_2": getattr(self.settings, "openrouter_model_2", None) or OPENROUTER_MODEL_2,
+                 "openrouter_oss": OPENROUTER_OSS_MODEL}.get(provider, MODEL)
         if self.replay and provider == "gemini":
             model = self.replay[0].get("model")
         if not model:
@@ -225,6 +268,12 @@ class ModelCalls:
             request.update(max_tokens=limit, reasoning={"enabled": False},
                            provider={"max_price": {"prompt": 0, "completion": 0}, "allow_fallbacks": False,
                                      "require_parameters": True})
+            secret = self.settings.openrouter_api_key
+            url = "https://openrouter.ai/api/v1/chat/completions"
+        elif provider == "openrouter_oss":
+            # Same gpt-oss-120b weights as Groq, low reasoning effort as on Groq; free endpoints only.
+            request.update(max_tokens=limit + 1000, reasoning={"effort": "low"},
+                           provider={"max_price": {"prompt": 0, "completion": 0}, "require_parameters": True})
             secret = self.settings.openrouter_api_key
             url = "https://openrouter.ai/api/v1/chat/completions"
         elif provider == "openrouter_2":
@@ -269,7 +318,8 @@ class ModelCalls:
                     if not saved["error_code"]:
                         return saved["response"]
                     retry = saved["error_code"] in {"quota_exhausted", provider + "_connection_or_timeout", "groq_http_400_json_validate_failed"} or saved["error_code"].startswith(provider + "_http_5")
-                    if not retry or attempt == attempts - 1 or not self.replay:
+                    if (not retry or attempt == attempts - 1 or not self.replay
+                            or self.replay[0].get("provider", "groq") != provider):
                         raise ProviderUnavailable(saved["error_code"])
         if secret is None:
             raise ProviderUnavailable(provider + "_key_not_configured")
@@ -337,7 +387,9 @@ class ModelCalls:
                     # Groq's free tier allows ~8k tokens/minute, so one Full session hits 429 between
                     # roles. Wait for the window it reports (bounded) instead of ending the session; the
                     # rejected request is released from the call/byte budget. Other providers and 402 stop.
-                    if code == 429 and provider == "groq" and waits < GROQ_429_WAITS:
+                    # A reset beyond the longest wait is the daily token limit: stop at once (the quota
+                    # fallback, when on, takes over) instead of four hopeless one-minute waits.
+                    if code == 429 and provider == "groq" and waits < GROQ_429_WAITS and not _daily_limit(response.headers):
                         rate_wait = _rate_limit_delay(response.headers, waits)
                         self.budget.release_llm(request)
                         waits += 1

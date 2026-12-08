@@ -78,6 +78,9 @@ def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT) -> d
                      # demo_mixed only: role calls answered by Groq after their provider failed (D-03, 08/12).
                      "llm_fallbacks": sum(1 for call in calls if (call.get("usage") or {}).get("fallback_from")
                                           and not call.get("error_code")),
+                     # Provider:model of every answered call, so each row states which model produced it.
+                     "models": sorted({f"{call.get('provider')}:{call.get('model')}" for call in calls
+                                       if call.get("message") and not call.get("error_code")}),
                      **(quality or {})})
 
     for config in configs:
@@ -234,7 +237,8 @@ def write_results(rows: list[dict], warnings: list[str], root: Path = ROOT, comm
         writer = csv.DictWriter(handle, fieldnames=list(dict.fromkeys(key for r in rows for key in r)) or ["case"], restval="")
         writer.writeheader()
         for r in rows:
-            writer.writerow({**r, "ranking": " > ".join(r["ranking"])})
+            writer.writerow({**r, "ranking": " > ".join(r["ranking"]),
+                             **({"models": " ".join(r["models"])} if isinstance(r.get("models"), list) else {})})
     (out / "summary.md").write_text(_markdown(summary), encoding="utf-8")
     return results
 
