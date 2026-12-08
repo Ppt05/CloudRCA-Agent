@@ -822,3 +822,10 @@ Kế hoạch: [plans/2026-12-08-experiment-live-results.md](superpowers/plans/20
   - paymentFailure B2: hạng 1 (payment, checkout, frontend), 6947 token, 9 s. Full: 5 lần gọi, 12635 token, 93 s; root_cause bị loại (synthesizer để null, bản repair trích dẫn rỗng) → fallback xếp hạng B1 (hạng 1 nhưng không tính là kết quả agent).
   - adHighCpu B2: hạng 5 (kafka). Full: root=ad, confidence low, hạng 1, 11825 token, 99 s, citation 1.0.
 - Giới hạn: mỗi ca chạy 1 lần; Full paymentFailure vẫn dựa vào fallback; chưa freeze, chưa chạy test.
+
+### 08/12 — demo_mixed: key OpenRouter thứ 2 và Nemotron 3 Ultra
+
+- `backend/config.py`: thêm `OPENROUTER_API_KEY_2` (SecretStr, health chỉ báo present), `OPENROUTER_MODEL`, `OPENROUTER_MODEL_2` (chỉ ID model, có kiểm tra định dạng).
+- `backend/llm.py` (chỉ profile demo_mixed; single_groq giữ nguyên): coordinator → Gemini; trace → Groq gpt-oss-120b; logs_context → OpenRouter key 1 `nvidia/nemotron-3.5-super-vl:free` (JSON mode); synthesizer/repair/b2 → OpenRouter key 2 `nvidia/nemotron-3-ultra-550b-a55b:free` (không hỗ trợ response_format: bỏ JSON mode, bật reasoning effort low, max_tokens +4000, timeout 90 s, tự tách JSON từ nội dung; không tách được → lỗi `openrouter_2_json_unparseable`). Trần 2 lượt/phiên tính riêng cho từng key. Provider/model thực tế ghi vào cassette.
+- Không thêm tự chuyển provider khi lỗi: giữ D-03 (dừng và trả partial) cho tới khi thống nhất lại.
+- Test: 199 OK (2 skip). Gọi thử live 1 request ngắn: key 1 super-vl OK 1,6 s, JSON parse được; key 2 Ultra OK 3,0 s, JSON parse được (55 token suy luận).

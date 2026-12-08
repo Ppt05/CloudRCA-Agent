@@ -62,6 +62,22 @@ class BackendInputTests(unittest.TestCase):
             os.environ['OPENROUTER_API_KEY']='synthetic-process-key'
             self.assertEqual(load_settings(path).openrouter_api_key.get_secret_value(),'synthetic-process-key')
 
+    def test_second_openrouter_key_and_model_overrides_are_explicit_and_masked(self):
+        with TemporaryDirectory() as directory, patch.dict(os.environ, {}, clear=True):
+            path = Path(directory) / '.env'
+            path.write_text("OPENROUTER_API_KEY=synthetic-router-one\nOPENROUTER_API_KEY_2=synthetic-router-two\n"
+                            "OPENROUTER_MODEL=nvidia/other-model:free\nOPENROUTER_MODEL_2=nvidia/ultra-model:free\n", encoding='utf-8')
+            settings = load_settings(path)
+            self.assertTrue(settings.presence()['openrouter_api_key_2_present'])
+            self.assertEqual(settings.openrouter_api_key_2.get_secret_value(), 'synthetic-router-two')
+            self.assertEqual((settings.openrouter_model, settings.openrouter_model_2), ('nvidia/other-model:free', 'nvidia/ultra-model:free'))
+            for output in (repr(settings), settings.model_dump_json(), json.dumps(settings.presence())):
+                self.assertNotIn('synthetic-router-two', output)
+            path.write_text("OPENROUTER_MODEL_2=synthetic secret in wrong field\n", encoding='utf-8')
+            with self.assertRaises(ValueError) as caught:
+                load_settings(path)
+            self.assertNotIn('synthetic', str(caught.exception))
+
     def test_calculation_tags_are_rejected_before_queueing_in_every_scope(self):
         valid = demo_request().model_dump(mode="json", by_alias=True)
         invalid_tags = ({}, [None], [{"value": True}],
@@ -123,12 +139,12 @@ class BackendInputTests(unittest.TestCase):
             path = Path(directory) / ".env"
             path.write_text("# synthetic config only\nGROQ_API_KEY='synthetic-private-key'\nDATABASE_URL='postgresql+psycopg://demo:synthetic-db-pass@127.0.0.1:55432/demo'\n", encoding="utf-8")
             settings = load_settings(path)
-            self.assertEqual(settings.presence(), {"database_url_present": True, "groq_api_key_present": True, "openrouter_api_key_present": False, "gemini_api_key_present": False, "gemini_model_present": False})
+            self.assertEqual(settings.presence(), {"database_url_present": True, "groq_api_key_present": True, "openrouter_api_key_present": False, "openrouter_api_key_2_present": False, "gemini_api_key_present": False, "gemini_model_present": False})
             for output in (repr(settings), settings.model_dump_json(), json.dumps(settings.presence())):
                 self.assertNotIn("synthetic-private-key", output)
                 self.assertNotIn("synthetic-db-pass", output)
             self.assertEqual(os.environ, {})
-            self.assertEqual(load_settings().presence(), {"database_url_present": False, "groq_api_key_present": False, "openrouter_api_key_present": False, "gemini_api_key_present": False, "gemini_model_present": False})
+            self.assertEqual(load_settings().presence(), {"database_url_present": False, "groq_api_key_present": False, "openrouter_api_key_present": False, "openrouter_api_key_2_present": False, "gemini_api_key_present": False, "gemini_model_present": False})
             os.environ["CLOUDRCA_ENV_FILE"] = str(path)
             os.environ["GROQ_API_KEY"] = "process-priority"
             self.assertEqual(load_settings().groq_api_key.get_secret_value(), "process-priority")
