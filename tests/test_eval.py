@@ -282,7 +282,7 @@ class B2Test(unittest.TestCase):
         with patch("backend.llm._request", side_effect=AssertionError("no network")):
             with self.assertRaises(ProviderUnavailable) as raised:
                 calls.ask("b2", [{"role": "user", "content": "x"}])
-        self.assertEqual(str(raised.exception), "openrouter_key_not_configured")
+        self.assertEqual(str(raised.exception), "openrouter_2_key_not_configured")
 
 if __name__ == "__main__":
     unittest.main()

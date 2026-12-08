@@ -15,6 +15,10 @@ from shared.redaction import redact_content
 
 MODEL = "openai/gpt-oss-120b"
 OPENROUTER_MODEL = "nvidia/nemotron-3.5-super-vl:free"
+# Second OpenRouter account: a larger reasoning model without JSON mode (response_format unsupported).
+OPENROUTER_MODEL_2 = "nvidia/nemotron-3-ultra-550b-a55b:free"
+OPENROUTER_2_TIMEOUT_S = 90.0
+OPENROUTER_2_REASONING_TOKENS = 4000
 _LABEL = re.compile(r"feature_flag[\w.]*|ground_truth|scenario_name|scenario_id|flagd|paymentFailure|adHighCpu|paymentUnreachable|"
                     r"productCatalogFailure|cartFailure|adFailure|recommendationCacheFailure|"
                     r"kafkaQueueProblems|failedReadinessProbe|loadGeneratorFloodHomepage", re.I)
@@ -39,6 +43,22 @@ def safe_content(value):
         return {key: item if key in protected else "[REDACTED]" if redact_content({key: "placeholder"})[key] == "[REDACTED]"
                 else safe_content(item) for key, item in value.items() if not _LABEL.search(str(key))}
     return value
+
+
+def _extract_json(text):
+    """The JSON object in a free-text reply (code fence or surrounding prose allowed); None if absent."""
+    if not isinstance(text, str):
+        return None
+    candidate = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+    start, end = candidate.find("{"), candidate.rfind("}")
+    for chunk in (candidate, candidate[start:end + 1] if 0 <= start < end else ""):
+        try:
+            value = json.loads(chunk)
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            return json.dumps(value, ensure_ascii=False)
+    return None
 
 
 class BudgetExceeded(Exception):
@@ -92,6 +112,7 @@ class Budget:
     tool_calls: int = 0
     input_bytes: int = 0
     openrouter_calls: int = 0
+    openrouter_2_calls: int = 0
     rate_limit_waits: int = 0
     # Wall-clock cap for one session; CLOUDRCA_SESSION_SECONDS overrides the 300 s default.
     limit_s: float = field(default_factory=_session_seconds)
@@ -112,10 +133,11 @@ class Budget:
         # UTF-8 bytes conservatively bound input tokens, including tools and retry prompts.
         if self.llm_calls >= 12 or self.input_bytes + size > 60_000:
             raise BudgetExceeded("llm_or_input_budget_exhausted")
-        if provider == "openrouter":
-            if self.openrouter_calls >= 2:
-                raise BudgetExceeded("openrouter_session_budget_exhausted")
-            self.openrouter_calls += 1
+        if provider in {"openrouter", "openrouter_2"}:
+            counter = "openrouter_calls" if provider == "openrouter" else "openrouter_2_calls"
+            if getattr(self, counter) >= 2:
+                raise BudgetExceeded(provider + "_session_budget_exhausted")
+            setattr(self, counter, getattr(self, counter) + 1)
         self.llm_calls += 1
         self.input_bytes += size
 
@@ -136,12 +158,17 @@ class ModelCalls:
         if getattr(self.settings, "llm_profile", "demo_mixed") == "single_groq":
             provider = "groq"  # D-02: one model for every role and every compared method.
         else:
-            provider = "gemini" if role == "coordinator" else "openrouter" if role in {"synthesizer", "synthesizer_repair", "b2"} else "groq"
+            # demo_mixed: Gemini proposes, Groq checks traces, OpenRouter account 1 checks logs/context,
+            # OpenRouter account 2 (largest free reasoning model) synthesizes, repairs and runs B2.
+            provider = {"coordinator": "gemini", "trace": "groq", "logs_context": "openrouter"}.get(
+                role, "openrouter_2" if role in {"synthesizer", "synthesizer_repair", "b2"} else "groq")
         if self.replay:
             provider = self.replay[0].get("provider", "groq")
-        if provider not in {"groq", "openrouter", "gemini"}:
+        if provider not in {"groq", "openrouter", "openrouter_2", "gemini"}:
             raise ProviderUnavailable("cassette_provider_unsupported")
-        model = self.settings.gemini_model if provider == "gemini" else OPENROUTER_MODEL if provider == "openrouter" else MODEL
+        model = {"gemini": self.settings.gemini_model,
+                 "openrouter": getattr(self.settings, "openrouter_model", None) or OPENROUTER_MODEL,
+                 "openrouter_2": getattr(self.settings, "openrouter_model_2", None) or OPENROUTER_MODEL_2}.get(provider, MODEL)
         if self.replay and provider == "gemini":
             model = self.replay[0].get("model")
         if not model:
@@ -153,6 +180,15 @@ class ModelCalls:
                            provider={"max_price": {"prompt": 0, "completion": 0}, "allow_fallbacks": False,
                                      "require_parameters": True})
             secret = self.settings.openrouter_api_key
+            url = "https://openrouter.ai/api/v1/chat/completions"
+        elif provider == "openrouter_2":
+            # No JSON mode on this model: the reply's JSON object is extracted below; reasoning tokens
+            # share max_tokens, so the cap adds headroom for them.
+            del request["response_format"]
+            request.update(max_tokens=limit + OPENROUTER_2_REASONING_TOKENS, reasoning={"enabled": True, "effort": "low"},
+                           provider={"max_price": {"prompt": 0, "completion": 0}, "allow_fallbacks": False,
+                                     "require_parameters": True})
+            secret = getattr(self.settings, "openrouter_api_key_2", None)
             url = "https://openrouter.ai/api/v1/chat/completions"
         elif provider == "gemini":
             # Gemini's cap includes mandatory thinking; retain the original cap for old cassettes.
@@ -170,9 +206,10 @@ class ModelCalls:
             # Early Gemini error cassettes omitted the cap; the hash still authenticates it.
             request["max_tokens"] = max(limit, 4096)
             digest = sha256(json.dumps(request, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-        attempts = min(3, 2 - self.budget.openrouter_calls) if provider == "openrouter" else 3
+        used = {"openrouter": self.budget.openrouter_calls, "openrouter_2": self.budget.openrouter_2_calls}.get(provider)
+        attempts = 3 if used is None else min(3, 2 - used)
         if attempts <= 0:
-            raise BudgetExceeded("openrouter_session_budget_exhausted")
+            raise BudgetExceeded(provider + "_session_budget_exhausted")
         if self.replay is not None:
             for attempt in range(attempts):
                 with self.gate():
@@ -193,7 +230,8 @@ class ModelCalls:
         key = secret.get_secret_value()
         wire = json.dumps(request)
         if any(value is not None and value.get_secret_value() in wire
-               for value in (self.settings.groq_api_key, self.settings.openrouter_api_key, self.settings.gemini_api_key)):
+               for value in (self.settings.groq_api_key, self.settings.openrouter_api_key,
+                             getattr(self.settings, "openrouter_api_key_2", None), self.settings.gemini_api_key)):
             raise ProviderUnavailable("credential_in_input_rejected")
         if _LABEL.search(wire):
             raise ProviderUnavailable("label_in_outbound_identity_rejected")
@@ -206,7 +244,7 @@ class ModelCalls:
                 try:
                     response = _request(url,
                                           headers={"Authorization": "Bearer " + key}, json=request,
-                                          timeout=min(30, remaining))
+                                          timeout=min(OPENROUTER_2_TIMEOUT_S if provider == "openrouter_2" else 30, remaining))
                     code = response.status_code
                     if response.is_success:
                         try:
@@ -222,6 +260,13 @@ class ModelCalls:
                             self.save(role, digest, None, {}, error, provider, model)
                             raise ProviderUnavailable(error) from None
                         message = {k: v for k, v in original.items() if k in {"role", "content", "tool_calls"} and v is not None}
+                        if provider == "openrouter_2":
+                            extracted = _extract_json(message.get("content"))
+                            if extracted is None:
+                                error = "openrouter_2_json_unparseable"
+                                self.save(role, digest, None, {**(data.get("usage") or {})}, error, provider, model)
+                                raise ProviderUnavailable(error)
+                            message["content"] = extracted
                         message = safe_content(message)
                         usage = {**(data.get("usage") or {}), "response_model": data.get("model", model),
                                  "upstream_provider": data.get("provider", provider)}

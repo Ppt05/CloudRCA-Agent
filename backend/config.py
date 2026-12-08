@@ -23,6 +23,10 @@ class Settings(BaseModel):
     database_url: SecretStr | None = None
     groq_api_key: SecretStr | None = None
     openrouter_api_key: SecretStr | None = None
+    # Second free OpenRouter account (synthesis lane in demo_mixed); models overridable, IDs only.
+    openrouter_api_key_2: SecretStr | None = None
+    openrouter_model: str | None = Field(default=None, pattern=r"^[a-z0-9-]+/[a-z0-9._-]+(:free)?$")
+    openrouter_model_2: str | None = Field(default=None, pattern=r"^[a-z0-9-]+/[a-z0-9._-]+(:free)?$")
     gemini_api_key: SecretStr | None = None
     gemini_model: str | None = Field(default=None, pattern=r"^gemini-[a-z0-9][a-z0-9.-]{0,80}$")
     require_auth: bool = True
@@ -37,6 +41,7 @@ class Settings(BaseModel):
         return {"database_url_present": self.database_url is not None,
                 "groq_api_key_present": self.groq_api_key is not None,
                 "openrouter_api_key_present": self.openrouter_api_key is not None,
+                "openrouter_api_key_2_present": self.openrouter_api_key_2 is not None,
                 "gemini_api_key_present": self.gemini_api_key is not None,
                 "gemini_model_present": self.gemini_model is not None}
 
@@ -54,7 +59,7 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
                     line = line[7:].lstrip()
                 key, separator, value = line.partition("=")
                 key = key.strip()
-                if key not in {"DATABASE_URL", "GROQ_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_MODEL",
+                if key not in {"DATABASE_URL", "GROQ_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_API_KEY_2", "OPENROUTER_MODEL", "OPENROUTER_MODEL_2", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_MODEL",
                                "CLOUDRCA_LLM_PROFILE", "CLOUDRCA_DATABASE_HOSTS", "CLOUDRCA_CAPTURE_CONFIG",
                                "CLOUDRCA_RESULTS_PATH"}:
                     continue
@@ -70,7 +75,7 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
         values["GEMINI_API_KEY"] = values["GOOGLE_API_KEY"]
     if "GOOGLE_API_KEY" in os.environ and "GEMINI_API_KEY" not in os.environ:
         values["GEMINI_API_KEY"] = os.environ["GOOGLE_API_KEY"]
-    for key in ("DATABASE_URL", "GROQ_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "GEMINI_MODEL",
+    for key in ("DATABASE_URL", "GROQ_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_API_KEY_2", "OPENROUTER_MODEL", "OPENROUTER_MODEL_2", "GEMINI_API_KEY", "GEMINI_MODEL",
                 "CLOUDRCA_LLM_PROFILE", "CLOUDRCA_DATABASE_HOSTS", "CLOUDRCA_CAPTURE_CONFIG", "CLOUDRCA_RESULTS_PATH"):
         if key in os.environ:
             values[key] = os.environ[key]
@@ -95,6 +100,9 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
     return Settings(database_url=SecretStr(database_url) if database_url else None,
                     groq_api_key=SecretStr(values["GROQ_API_KEY"]) if values.get("GROQ_API_KEY", "").strip() else None,
                     openrouter_api_key=SecretStr(values["OPENROUTER_API_KEY"]) if values.get("OPENROUTER_API_KEY", "").strip() else None,
+                    openrouter_api_key_2=SecretStr(values["OPENROUTER_API_KEY_2"]) if values.get("OPENROUTER_API_KEY_2", "").strip() else None,
+                    openrouter_model=values.get("OPENROUTER_MODEL", "").strip() or None,
+                    openrouter_model_2=values.get("OPENROUTER_MODEL_2", "").strip() or None,
                     gemini_api_key=SecretStr(values["GEMINI_API_KEY"]) if values.get("GEMINI_API_KEY", "").strip() else None,
                     gemini_model=values.get("GEMINI_MODEL", "").strip() or None,
                     llm_profile=profile,

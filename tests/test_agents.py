@@ -209,22 +209,30 @@ class AgentTests(unittest.TestCase):
         self.assertTrue(verify_password('synthetic-password',first))
         self.assertFalse(verify_password('wrong',first))
 
-    def test_openrouter_is_only_for_synthesis_and_repair_with_free_model_and_two_attempt_cap(self):
+    def test_demo_mixed_routes_each_role_to_its_model_and_key(self):
         saved = []
         settings = Settings(groq_api_key=SecretStr('synthetic-groq'), openrouter_api_key=SecretStr('synthetic-openrouter'),
+                            openrouter_api_key_2=SecretStr('synthetic-openrouter-two'),
                             gemini_api_key=SecretStr('synthetic-gemini'), gemini_model='gemini-4-hydrogen')
         def post(url, **kwargs):
             request = kwargs['json']
-            self.assertNotIn('synthetic-groq', json.dumps(request))
-            self.assertNotIn('synthetic-openrouter', json.dumps(request))
-            self.assertNotIn('synthetic-gemini', json.dumps(request))
+            for secret in ('synthetic-groq', 'synthetic-openrouter', 'synthetic-gemini'):
+                self.assertNotIn(secret, json.dumps(request))
             if url.startswith('https://openrouter.ai/'):
-                self.assertEqual(request['model'], 'nvidia/nemotron-3.5-super-vl:free')
-                self.assertEqual(kwargs['headers']['Authorization'], 'Bearer synthetic-openrouter')
                 self.assertEqual(request['provider']['max_price'], {'prompt':0,'completion':0})
                 self.assertFalse(request['provider']['allow_fallbacks'])
                 self.assertNotIn('reasoning_effort', request)
                 self.assertNotIn('max_completion_tokens', request)
+                if request['model'] == 'nvidia/nemotron-3.5-super-vl:free':
+                    self.assertEqual(kwargs['headers']['Authorization'], 'Bearer synthetic-openrouter')
+                    self.assertEqual(request['response_format'], {'type':'json_object'})
+                else:
+                    # The Ultra model has no JSON mode: no response_format, reasoning allowed, JSON parsed from text.
+                    self.assertEqual(request['model'], 'nvidia/nemotron-3-ultra-550b-a55b:free')
+                    self.assertEqual(kwargs['headers']['Authorization'], 'Bearer synthetic-openrouter-two')
+                    self.assertNotIn('response_format', request)
+                    self.assertTrue(request['reasoning']['enabled'])
+                    return httpx.Response(200,json={'choices':[{'message':{'role':'assistant','content':'Here:\n```json\n{"a": 1}\n```'}}]})
             elif url.startswith('https://generativelanguage.googleapis.com/'):
                 self.assertEqual(url, 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions')
                 self.assertEqual(request['model'], 'gemini-4-hydrogen')
@@ -241,17 +249,30 @@ class AgentTests(unittest.TestCase):
             return httpx.Response(200,json={'choices':[{'message':{'role':'assistant','content':'{}','reasoning_details':[{'text':'not stored'}]}}]})
         client = ModelCalls(settings,Budget(),nullcontext,lambda *args:saved.append(args))
         with patch('backend.llm._request',side_effect=post):
-            for role in ('coordinator','trace','logs_context','synthesizer','synthesizer_repair'):
-                client.ask(role,[{'role':'user','content':'Return JSON'}])
+            replies = [client.ask(role,[{'role':'user','content':'Return JSON'}])
+                       for role in ('coordinator','trace','logs_context','synthesizer','synthesizer_repair')]
             with self.assertRaises(BudgetExceeded):
-                client.ask('synthesizer',[{'role':'user','content':'Return JSON'}])
-        self.assertEqual([item[-2] for item in saved],['gemini','groq','groq','openrouter','openrouter'])
+                client.ask('b2',[{'role':'user','content':'Return JSON'}])  # two calls per key per session
+        self.assertEqual(json.loads(replies[3]['content']), {'a': 1})
+        self.assertEqual([item[-2] for item in saved],['gemini','groq','openrouter','openrouter_2','openrouter_2'])
+        self.assertEqual(saved[3][-1], 'nvidia/nemotron-3-ultra-550b-a55b:free')
         self.assertNotIn('reasoning_details',json.dumps(saved))
+
+    def test_ultra_reply_without_json_is_a_recorded_provider_fault(self):
+        saved = []
+        settings = Settings(openrouter_api_key_2=SecretStr('synthetic-openrouter-two'))
+        reply = httpx.Response(200, json={'choices':[{'message':{'role':'assistant','content':'I think the cause is payment.'}}]})
+        with patch('backend.llm._request', return_value=reply):
+            with self.assertRaisesRegex(ProviderUnavailable, 'openrouter_2_json_unparseable'):
+                ModelCalls(settings,Budget(),nullcontext,lambda *args:saved.append(args)).ask('synthesizer',[{'role':'user','content':'x'}])
+        self.assertEqual(saved[-1][4:6], ('openrouter_2_json_unparseable', 'openrouter_2'))
 
     def test_missing_openrouter_key_does_not_fall_back_and_legacy_groq_cassette_replays(self):
         with patch('backend.llm._request') as network:
-            with self.assertRaisesRegex(ProviderUnavailable,'openrouter_key_not_configured'):
+            with self.assertRaisesRegex(ProviderUnavailable,'openrouter_2_key_not_configured'):
                 ModelCalls(Settings(groq_api_key=SecretStr('synthetic-key')),Budget(),nullcontext,lambda *args:None).ask('synthesizer',[])
+            with self.assertRaisesRegex(ProviderUnavailable,'openrouter_key_not_configured'):
+                ModelCalls(Settings(groq_api_key=SecretStr('synthetic-key')),Budget(),nullcontext,lambda *args:None).ask('logs_context',[])
             network.assert_not_called()
         from hashlib import sha256
         messages=[{'role':'user','content':'Return JSON'}]
@@ -267,15 +288,16 @@ class AgentTests(unittest.TestCase):
                            Budget(),nullcontext,lambda *args:None)
         with patch('backend.llm._request',return_value=httpx.Response(429)) as network, patch('backend.llm.time.sleep'):
             with self.assertRaisesRegex(ProviderUnavailable,'quota_exhausted'):
-                calls.ask('synthesizer',[{'role':'user','content':'Return JSON'}])
+                calls.ask('logs_context',[{'role':'user','content':'Return JSON'}])
             self.assertEqual(network.call_count,1)
             self.assertTrue(all(args.args[0].startswith('https://openrouter.ai/') for args in network.call_args_list))
         self.assertEqual(calls.budget.openrouter_calls,1)
 
     def test_quota_and_payment_errors_stop_graph_without_retry_or_downstream_calls(self):
         settings = Settings(groq_api_key=SecretStr('synthetic-groq'), openrouter_api_key=SecretStr('synthetic-router'),
+                            openrouter_api_key_2=SecretStr('synthetic-router-two'),
                             gemini_api_key=SecretStr('synthetic-gemini'), gemini_model='gemini-4-hydrogen')
-        for provider in ('gemini', 'groq', 'openrouter'):
+        for provider in ('gemini', 'groq', 'openrouter', 'openrouter_2'):
             for status, reason in ((429, 'quota_exhausted'), (402, 'payment_required')):
                 if provider == 'groq' and status == 429:
                     continue  # groq 429 now waits for its reset window: see test_groq_429_* tests
@@ -286,7 +308,8 @@ class AgentTests(unittest.TestCase):
                                           lambda *args: events.append(args))
                     success = lambda content: httpx.Response(200, json={'choices':[{'message':{'content':json.dumps(content)}}]})
                     before_error = {'gemini':[], 'groq':[{'hypotheses':[]}],
-                                    'openrouter':[{'hypotheses':[]}, {'findings':[]}, {'findings':[]}]}[provider]
+                                    'openrouter':[{'hypotheses':[]}, {'findings':[]}],
+                                    'openrouter_2':[{'hypotheses':[]}, {'findings':[]}, {'findings':[]}]}[provider]
                     replies = [success(value) for value in before_error]
                     replies += [httpx.Response(status, headers={'retry-after':'60'})]
                     with patch('backend.llm._request', side_effect=replies) as network, patch('backend.llm.time.sleep') as sleep:
