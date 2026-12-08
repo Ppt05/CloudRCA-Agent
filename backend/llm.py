@@ -77,6 +77,10 @@ def _request(url, *, headers, json, timeout):
     return asyncio.run(send())
 
 
+# Session caps. 30 tools / 90 kB fit the coordinator re-plan (two verification rounds, ~16 tools and
+# ~60 kB measured on dev) plus synthesis; 12 LLM calls unchanged (ruling 08/12, docs/PROGRESS.md).
+LLM_CALL_CAP, INPUT_BYTES_CAP, TOOL_CALL_CAP = 12, 90_000, 30
+
 GROQ_429_WAITS = 4  # rate-limit waits allowed per call
 GROQ_429_MAX_WAIT_S = 60.0
 
@@ -132,7 +136,7 @@ class Budget:
         self.check()
         size = len(json.dumps(request, ensure_ascii=False).encode())
         # UTF-8 bytes conservatively bound input tokens, including tools and retry prompts.
-        if self.llm_calls >= 12 or self.input_bytes + size > 60_000:
+        if self.llm_calls >= LLM_CALL_CAP or self.input_bytes + size > INPUT_BYTES_CAP:
             raise BudgetExceeded("llm_or_input_budget_exhausted")
         if provider in {"openrouter", "openrouter_2"}:
             counter = "openrouter_calls" if provider == "openrouter" else "openrouter_2_calls"
@@ -144,7 +148,7 @@ class Budget:
 
     def reserve_tool(self):
         self.check()
-        if self.tool_calls >= 20:
+        if self.tool_calls >= TOOL_CALL_CAP:
             raise BudgetExceeded("tool_budget_exhausted")
         self.tool_calls += 1
 
