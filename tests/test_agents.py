@@ -410,6 +410,15 @@ class PayloadBoundTests(unittest.TestCase):
         self.assertEqual(len(names), 10)
         self.assertEqual(names[:3], ['s14', 's13', 's12'])
 
+    def test_overview_gaps_are_counted_not_listed(self):
+        from backend.agents import build_overview
+        gaps = [{'reason': 'no_service_pod_time_match', 'log': i} for i in range(3000)] + [{'reason': 'logs_truncated'}]
+        correlation = {'b1': {'services': [], 'ranking': []}, 'gaps': gaps}
+        overview = build_overview(correlation, demo_request())
+        self.assertEqual(overview['gaps'], [{'reason': 'no_service_pod_time_match', 'count': 3000},
+                                            {'reason': 'logs_truncated', 'count': 1}])
+        self.assertLess(len(json.dumps(overview)), 1000)
+
     def test_repair_receives_only_cited_and_checked_ids(self):
         payload = demo_request()
         correlation = analyze_input(payload)
