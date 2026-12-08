@@ -26,3 +26,10 @@ datasets/snapshots/
 datasets/runs/
 datasets/labels/
 datasets/results_invalid_*/
+
+# Internal working notes (kept locally, not published)
+AGENTS.md
+docs/PLAN.md
+docs/PROGRESS.md
+docs/SNAPSHOTS.md
+docs/superpowers/

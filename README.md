@@ -75,7 +75,7 @@ Không có key vẫn chạy được chế độ **Chỉ B1** và **replay** cas
 .\.venv\Scripts\python.exe -B -m eval.run --split dev --configs B0,B1,B2,Full
 ```
 
-Chỉ số: AC@1, AC@3, Avg@5, citation validity, token, thời gian, tỉ lệ partial và điểm cơ chế chấm tay. Hiệu chỉnh chỉ trên dev; tập test chạy một lần sau khi khoá cấu hình. Kết quả hiện có (6 ca, mỗi ca 1 lần) chỉ mang tính chỉ báo; xem `docs/PROGRESS.md`.
+Chỉ số: AC@1, AC@3, Avg@5, citation validity, token, thời gian, tỉ lệ partial và điểm cơ chế chấm tay. Hiệu chỉnh chỉ trên dev; tập test chạy một lần sau khi khoá cấu hình. Kết quả hiện có (6 ca, mỗi ca 1 lần) chỉ mang tính chỉ báo; xem trang `/results` hoặc `datasets/results/summary.md`.
 
 ## Triển khai lên Kubernetes
 
@@ -108,7 +108,7 @@ tests/       unittest + fixture tổng hợp
 - Báo cáo có citation hợp lệ chưa có nghĩa là cơ chế nhân quả đã được chứng minh; quan hệ gọi service hay mất telemetry không được coi là bằng chứng nguyên nhân.
 - Redaction theo mẫu/khoá, chưa bắt được mọi secret không nhãn.
 - Cassette ghi trước khi đổi prompt có thể không replay được.
-- Chi tiết nghiệm thu: [docs/acceptance.md](docs/acceptance.md). Kế hoạch gốc: `docs/PLAN.md` và PDF đề tài.
+- Chi tiết nghiệm thu: [docs/acceptance.md](docs/acceptance.md). Kế hoạch gốc: PDF đề tài ở thư mục gốc.
 
 ## Ghi nguồn
 
