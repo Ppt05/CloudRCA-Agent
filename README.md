@@ -99,7 +99,7 @@ eval/        chạy B0/B1/B2/Full và tính chỉ số
 frontend/    Next.js (trang điều tra và /results)
 scripts/     launcher demo, smoke test, công cụ thực nghiệm (discover, inject, export)
 datasets/    cấu hình capture; snapshots/, runs/, labels/ không vào Git
-docs/        PLAN, PROGRESS, runbook, spec, sơ đồ
+docs/        runbook thực nghiệm, nghiệm thu, B1 API, sơ đồ
 tests/       unittest + fixture tổng hợp
 ```
 
