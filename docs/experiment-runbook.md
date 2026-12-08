@@ -106,18 +106,20 @@ Ghi commit hash vào `docs/PROGRESS.md`. Từ đây không sửa `shared/`, `bac
 .\.venv\Scripts\python.exe -B -m eval.run --split test --configs B0,B1,B2,Full    # 16 dòng
 ```
 
-## 3. Chấm điểm cơ chế (chỉ cho Full)
+## 3. Chấm điểm cơ chế (B2 và Full)
 
-Đọc từng file `datasets/runs/<ca>/Full-report.json` rồi chấm cơ chế:
+Nhãn cơ chế chỉ nằm phía eval (`eval/cases.py`, trường `mechanism`), không có trong công cụ hay prompt của agent. Người chấm đọc `datasets/runs/<ca>/<B2|Full>-report.json`, tra từng evidence ID được trích trong snapshot, rồi chấm theo rubric:
 
-- **0:** sai;
-- **1:** đúng một phần;
-- **2:** đúng service và đúng cơ chế.
+- **2 — đúng:** `root_cause.service` đúng service gốc **và** `mechanism`/`text` nêu đúng loại cơ chế của nhãn (ví dụ: request bị lỗi/bị từ chối/không kết nối được, khác với chậm hoặc bão hòa CPU/bộ nhớ) **và** ít nhất một evidence ID trích cho root_cause thật sự thể hiện cơ chế đó (span lỗi với thông điệp lỗi, log lỗi, metric tài nguyên tăng ở W so với B).
+- **1 — đúng một phần:** đúng service nhưng cơ chế mơ hồ/sai một nửa, hoặc evidence trích cho root_cause không thể hiện cơ chế; hoặc root_cause sai/null nhưng cơ chế đúng được nêu ở `alternatives`/`summary` kèm evidence đúng.
+- **0 — sai:** root_cause null hoặc sai service, và cơ chế đúng không xuất hiện ở đâu trong báo cáo.
 
-Ghi điểm vào `datasets/results/manual_scores.json`, ví dụ:
+Evidence ID hợp lệ chưa đủ: phải kiểm tra nội dung bằng chứng hỗ trợ đúng điều được khẳng định. Ghi người chấm, ngày và một dòng lý do cho mỗi điểm vào `docs/PROGRESS.md`.
+
+Ghi điểm vào `datasets/results/manual_scores.json` (số đứng riêng = chỉ chấm Full, như file cũ):
 
 ```json
-{"paymentFailure": 2, "adHighCpu": 1}
+{"paymentFailure": {"B2": 2, "Full": 1}, "adHighCpu": {"B2": 0, "Full": 1}}
 ```
 
 Sau đó gộp điểm vào bảng:
