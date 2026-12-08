@@ -847,3 +847,20 @@ Kế hoạch: [plans/2026-12-08-experiment-live-results.md](superpowers/plans/20
 - Chấm cơ chế (Claude chấm theo rubric runbook §3, 08/12, chờ thao xác nhận): paymentFailure B2=2, Full=2; adHighCpu B2=0 (sai service: kafka), Full=1 (root null, cơ chế CPU đúng ở summary kèm metric W).
 - Bảng dev: B2 AC@1 0.50 / AC@3 1.00 / Avg@5 0.90 / citation 1.00 / mechanism 1.0; Full 1.00 / 1.00 / 1.00 / 1.00 / 1.5 (Full adHighCpu hạng 1 đến từ fallback B1 vì root null).
 - Lưu ý hiệu lực: log ứng dụng demo "High CPU-Load problempattern enabled" tự lộ sự cố trong telemetry; ca paymentFailure dùng gần hết trần tool và input.
+
+### 08/12 — Thiết kế lại giao diện web (frontend)
+
+- `frontend/app/page.tsx`, `globals.css`, `ServiceGraph.tsx`, `results/page.tsx`; thêm `icons.tsx` (icon SVG thay ký tự/emoji). Không đổi API, logic gọi, state hay luồng dữ liệu.
+- Bố cục app shell: sidebar tối có lọc sự cố, nút "Sự cố mới"; topbar có tình trạng nguồn telemetry; các bước đánh số (1 Tạo sự cố → 2 Cấu hình phiên); dải KPI của phiên (trạng thái, chế độ, nguồn, service điểm B1 cao nhất, ngân sách); báo cáo RCA đặt trước bảng B1, tiến trình cố định ở cột phải.
+- Bảng B1: thanh điểm tương đối, tô hàng điểm cao nhất, chú giải 5 thành phần, ô "thiếu" in nghiêng xám. Trang kết quả: thẻ AC@1 tập test, thanh % cho AC@1/AC@3, số căn phải.
+- Chữ IBM Plex Sans/Mono (hỗ trợ tiếng Việt), cỡ chữ tối thiểu 12px (trước đây nhiều chỗ 9–11px), focus rõ, tôn trọng prefers-reduced-motion.
+- Kiểm tra (cloud, không dùng backend thật): `tsc --noEmit` OK; `npm run test:unit` 5/5; `npm run build` OK; chụp màn hình với API giả lập (desktop 1440, mobile 390, drawer bằng chứng, trang kết quả, đăng nhập), giá trị L_self payment = 1500 đúng vị trí cột như e2e. Chưa chạy `npm run test:e2e` với backend thật trên máy.
+- Cập nhật cùng ngày theo yêu cầu của thao: đổi sang bảng màu Sage Grey #abb09f / Dusty Lavender #d7c4d7 / Vanilla Beige #fbeedd; font Yeseva One (tiêu đề) + Lora (nội dung) + IBM Plex Mono (ID), tự host qua `next/font/google` trong `layout.tsx` (tải lúc build, không gọi Google Fonts khi chạy). Build, tsc, unit 5/5 OK; chụp lại với API giả lập.
+- Cập nhật lần 2 theo yêu cầu của thao: đổi bảng màu sang Cream #FFFDF6 / Lilac #E2D4E0 / Slate #949AB1 / Dusk #7C7E9D / Indigo #4C5372 (sidebar indigo, trang đăng nhập có khối màu bo cong); giữ font. Build, tsc, unit 5/5 OK; chụp lại với API giả lập.
+- Thay logo 3 hình tròn bằng logo SVG `Logo` trong `icons.tsx`: khối bo cong chứa sơ đồ gọi nhỏ, nút gốc được khoanh (ý "tìm ra nguyên nhân gốc").
+
+## 08/12 – Tắt cụm GKE để tiết kiệm
+
+Theo yêu cầu của thao (19:27 giờ VN), node pool `default-pool` của cụm `depgraph-pilot` đã được resize về 0 node. Cụm và node pool vẫn giữ nguyên, không đổi cấu hình khác. Trước khi resize đã kiểm tra: mọi flag lỗi trong `flagd-config` đều off. Hai snapshot dev đã nằm trên máy, nên lượt dev chiều 09/12 không cần cụm. Dữ liệu Jaeger (memory), OpenSearch và Prometheus (emptyDir) sẽ mất khi node về 0. Khi cần thu ca mới, chạy lệnh dưới để bật lại 2 node, rồi chờ pod Ready và mở lại port-forward:
+
+`gcloud container clusters resize depgraph-pilot --node-pool default-pool --num-nodes 2 --zone us-central1-a`
