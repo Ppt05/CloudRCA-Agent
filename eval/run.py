@@ -10,6 +10,7 @@ The truth (root service) comes from eval.cases and is only used for scoring.
 import argparse
 import csv
 import json
+import os
 import time
 from contextlib import nullcontext
 from datetime import datetime, timezone
@@ -23,6 +24,7 @@ from eval.metrics import ac_at_k, avg_at_k, citation_validity, hit_rank, rank_fu
 
 ROOT = Path(__file__).parents[1] / "datasets"
 CONFIGS = ("B0", "B1", "B2", "Full")
+EVAL_SESSION_SECONDS = 900
 
 
 def _usage_tokens(calls: list[dict]) -> int:
@@ -46,7 +48,9 @@ def _llm(settings, calls_log: list[dict]):
     def save(role, digest, message, usage, error, provider, model):
         calls_log.append({"role": role, "request_hash": digest, "message": message, "usage": usage,
                           "error_code": error, "provider": provider, "model": model})
-    budget = Budget()
+    # Experiments run offline on frozen snapshots and wait out Groq's per-minute token window, so they
+    # get 900 s per session instead of the app's 300 s (CLOUDRCA_SESSION_SECONDS still overrides).
+    budget = Budget(limit_s=float(os.environ.get("CLOUDRCA_SESSION_SECONDS") or EVAL_SESSION_SECONDS))
     return budget, ModelCalls(settings, budget, nullcontext, save)
 
 
