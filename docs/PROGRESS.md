@@ -836,3 +836,14 @@ Kế hoạch: [plans/2026-12-08-experiment-live-results.md](superpowers/plans/20
 - `backend/agents.py`: báo cáo thêm gap `llm_fallback:<role>:<provider>->groq` và `budget.llm_fallbacks`. `eval/run.py`: cột `llm_fallbacks`.
 - `docs/PLAN.md`: ghi D-03 sửa đổi 08/12.
 - Test: fallback cho từng provider (503 Gemini, 402 OpenRouter 1, JSON hỏng OpenRouter 2, hết trần key 2, thiếu cấu hình Gemini), single_groq không fallback, lỗi an ninh không fallback, gap/budget trong báo cáo. Suite 202 OK (2 skip).
+
+### 08/12 — Full: vòng phản hồi + bằng chứng lỗi + chấm cơ chế (dev)
+
+- Commit 5efead1 (vòng phản hồi 1 lần, `strongest_errors`, prompt coordinator xét cả lỗi lẫn độ trễ/tài nguyên), 6287c0a (điểm cơ chế theo config + rubric trong runbook), acd98d6 (sửa CSV khi có cột mới). Suite 210 OK (2 skip).
+- Chạy dev B2,Full single_groq, 900 s (lượt 1 hỏng ở bước ghi CSV; báo cáo lượt 1 lưu ở scratchpad, dùng để so sánh dao động):
+  - paymentFailure Full: vòng phản hồi CÓ chạy; root=payment, mechanism "invalid authentication token leads to request failure", confidence medium; trích span lỗi PaymentService/Charge ("Invalid token") + log warn payment cùng nội dung. 8 lượt LLM, 22.601 token, 261 s, tool 20/20, input 59.220/60.000 byte (sát trần). Lượt 1: root=payment, cơ chế đúng, không dùng vòng phản hồi.
+  - adHighCpu Full: vòng phản hồi KHÔNG chạy (có finding "supports"); root=null; summary nêu CPU ad tăng + log "High CPU-Load…" kèm metric CPU W. 4 lượt, 9.349 token, 95 s. Lượt 1 cũng root=null.
+  - B2: paymentFailure root=payment (template log invalid token, span lỗi PlaceOrder) hạng 1; adHighCpu root=kafka, hạng 2.
+- Chấm cơ chế (Claude chấm theo rubric runbook §3, 08/12, chờ thao xác nhận): paymentFailure B2=2, Full=2; adHighCpu B2=0 (sai service: kafka), Full=1 (root null, cơ chế CPU đúng ở summary kèm metric W).
+- Bảng dev: B2 AC@1 0.50 / AC@3 1.00 / Avg@5 0.90 / citation 1.00 / mechanism 1.0; Full 1.00 / 1.00 / 1.00 / 1.00 / 1.5 (Full adHighCpu hạng 1 đến từ fallback B1 vì root null).
+- Lưu ý hiệu lực: log ứng dụng demo "High CPU-Load problempattern enabled" tự lộ sự cố trong telemetry; ca paymentFailure dùng gần hết trần tool và input.
