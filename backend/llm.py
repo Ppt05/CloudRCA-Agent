@@ -113,6 +113,7 @@ class Budget:
     input_bytes: int = 0
     openrouter_calls: int = 0
     openrouter_2_calls: int = 0
+    fallbacks: list = field(default_factory=list)
     rate_limit_waits: int = 0
     # Wall-clock cap for one session; CLOUDRCA_SESSION_SECONDS overrides the 300 s default.
     limit_s: float = field(default_factory=_session_seconds)
@@ -148,16 +149,56 @@ class Budget:
         self.tool_calls += 1
 
 
+# D-03 as amended 08/12/2026: demo_mixed retries a failed Gemini/OpenRouter role once on Groq.
+# Security rejections and session-wide budget limits never fall back; single_groq never does.
+_NO_FALLBACK = {"credential_in_input_rejected", "label_in_outbound_identity_rejected",
+                "llm_or_input_budget_exhausted", "time_budget_exhausted", "tool_budget_exhausted",
+                "replay_request_mismatch", "replay_cassette_exhausted", "cassette_provider_unsupported"}
+
+
 class ModelCalls:
     def __init__(self, settings, budget, gate, save, replay=None):
-        self.settings, self.budget, self.gate, self.save = settings, budget, gate, save
+        self.settings, self.budget, self.gate = settings, budget, gate
         self.replay = None if replay is None else list(replay)
+        self._fallback_from = None
+
+        def recorded(role, digest, message, usage, error, provider, model):
+            if self._fallback_from:
+                usage = {**(usage or {}), "fallback_from": self._fallback_from}
+            save(role, digest, message, usage, error, provider, model)
+        self.save = recorded
 
     def ask(self, role, messages, *, limit=1000):
+        single = getattr(self.settings, "llm_profile", "demo_mixed") == "single_groq"
+        try:
+            return self._ask(role, messages, limit=limit)
+        except (ProviderUnavailable, BudgetExceeded) as error:
+            provider = getattr(error, "provider", None)
+            reason = str(error)
+            if (single or provider in (None, "groq") or reason in _NO_FALLBACK
+                    or getattr(self.settings, "groq_api_key", None) is None and not self.replay):
+                raise
+            self.budget.fallbacks.append({"role": role, "from": provider, "reason": reason})
+            self._fallback_from = provider
+            try:
+                return self._ask(role, messages, limit=limit, provider="groq")
+            finally:
+                self._fallback_from = None
+
+    def _ask(self, role, messages, *, limit=1000, provider=None):
+        try:
+            return self._call(role, messages, limit=limit, provider=provider)
+        except (ProviderUnavailable, BudgetExceeded) as error:
+            if not hasattr(error, "provider"):
+                error.provider = self._last_provider
+            raise
+
+    def _call(self, role, messages, *, limit=1000, provider=None):
         messages = safe_content(messages)
-        if getattr(self.settings, "llm_profile", "demo_mixed") == "single_groq":
+        self._last_provider = None
+        if provider is None and getattr(self.settings, "llm_profile", "demo_mixed") == "single_groq":
             provider = "groq"  # D-02: one model for every role and every compared method.
-        else:
+        elif provider is None:
             # demo_mixed: Gemini proposes, Groq checks traces, OpenRouter account 1 checks logs/context,
             # OpenRouter account 2 (largest free reasoning model) synthesizes, repairs and runs B2.
             provider = {"coordinator": "gemini", "trace": "groq", "logs_context": "openrouter"}.get(
@@ -166,6 +207,7 @@ class ModelCalls:
             provider = self.replay[0].get("provider", "groq")
         if provider not in {"groq", "openrouter", "openrouter_2", "gemini"}:
             raise ProviderUnavailable("cassette_provider_unsupported")
+        self._last_provider = provider
         model = {"gemini": self.settings.gemini_model,
                  "openrouter": getattr(self.settings, "openrouter_model", None) or OPENROUTER_MODEL,
                  "openrouter_2": getattr(self.settings, "openrouter_model_2", None) or OPENROUTER_MODEL_2}.get(provider, MODEL)

@@ -1578,6 +1578,8 @@ F05 trong PDF cũ yêu cầu chuyển OpenRouter; acceptance cần ghi F05 theo 
 
 **Đổi ở:** `backend/llm.py`, nhánh xử lý mã lỗi trong `ModelCalls.ask`.
 
+**Sửa đổi 08/12/2026 (theo yêu cầu của thao):** chỉ trong profile `demo_mixed`, khi vai trò chạy trên Gemini / OpenRouter key 1 / OpenRouter key 2 lỗi (5xx, timeout, 429, 402, thiếu key/model, hết trần 2 lượt của key, JSON không tách được) thì gọi lại đúng vai trò đó một lần bằng Groq `openai/gpt-oss-120b`, vẫn qua lớp che dữ liệu/chặn nhãn và vẫn tính trần 12 lượt/60 KB. Không fallback khi lỗi an ninh (lộ key, lộ nhãn), hết trần phiên (lượt/byte/thời gian/tool) hoặc lỗi Groq. Mỗi lần fallback ghi `fallback_from` trong usage/cassette, `budget.llm_fallbacks` và gap `llm_fallback:<role>:<provider>->groq` trong báo cáo; hàng eval có cột `llm_fallbacks`. Profile `single_groq` (thực nghiệm) giữ nguyên chính sách cũ: không fallback.
+
 ### D-04 - Hạ tầng
 
 **Mặc định:** dùng cụm hiện có GKE Standard `depgraph-pilot`, namespace ứng dụng được điều tra là `depgraph-lab`, thay cho Autopilot/`cloudrca-lab` trong PDF. Hệ thống điều tra triển khai vào namespace riêng `cloudrca-app` khi lên cloud.

@@ -829,3 +829,10 @@ Kế hoạch: [plans/2026-12-08-experiment-live-results.md](superpowers/plans/20
 - `backend/llm.py` (chỉ profile demo_mixed; single_groq giữ nguyên): coordinator → Gemini; trace → Groq gpt-oss-120b; logs_context → OpenRouter key 1 `nvidia/nemotron-3.5-super-vl:free` (JSON mode); synthesizer/repair/b2 → OpenRouter key 2 `nvidia/nemotron-3-ultra-550b-a55b:free` (không hỗ trợ response_format: bỏ JSON mode, bật reasoning effort low, max_tokens +4000, timeout 90 s, tự tách JSON từ nội dung; không tách được → lỗi `openrouter_2_json_unparseable`). Trần 2 lượt/phiên tính riêng cho từng key. Provider/model thực tế ghi vào cassette.
 - Không thêm tự chuyển provider khi lỗi: giữ D-03 (dừng và trả partial) cho tới khi thống nhất lại.
 - Test: 199 OK (2 skip). Gọi thử live 1 request ngắn: key 1 super-vl OK 1,6 s, JSON parse được; key 2 Ultra OK 3,0 s, JSON parse được (55 token suy luận).
+
+### 08/12 — demo_mixed: fallback về Groq (D-03 sửa đổi)
+
+- `backend/llm.py`: `ModelCalls.ask` bọc `_ask`; lỗi của Gemini/OpenRouter 1/OpenRouter 2 trong demo_mixed → gọi lại vai trò đó bằng Groq một lần. Không fallback: single_groq, lỗi Groq, lỗi an ninh, hết trần phiên, lỗi replay. Ghi `fallback_from` vào cassette, `Budget.fallbacks`.
+- `backend/agents.py`: báo cáo thêm gap `llm_fallback:<role>:<provider>->groq` và `budget.llm_fallbacks`. `eval/run.py`: cột `llm_fallbacks`.
+- `docs/PLAN.md`: ghi D-03 sửa đổi 08/12.
+- Test: fallback cho từng provider (503 Gemini, 402 OpenRouter 1, JSON hỏng OpenRouter 2, hết trần key 2, thiếu cấu hình Gemini), single_groq không fallback, lỗi an ninh không fallback, gap/budget trong báo cáo. Suite 202 OK (2 skip).

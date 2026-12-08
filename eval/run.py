@@ -71,7 +71,10 @@ def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT) -> d
         rows.append({"case": case, "split": spec.split, "difficulty": spec.difficulty, "config": config,
                      "truth": spec.root_service, "ranking": ranking[:5], "hit_rank": hit_rank(ranking[:5], spec.root_service),
                      "citation_validity": validity, "llm_calls": len(calls), "total_tokens": _usage_tokens(list(calls)),
-                     "seconds": round(seconds, 3), "partial": bool(partial), "full_fallback": fallback})
+                     "seconds": round(seconds, 3), "partial": bool(partial), "full_fallback": fallback,
+                     # demo_mixed only: role calls answered by Groq after their provider failed (D-03, 08/12).
+                     "llm_fallbacks": sum(1 for call in calls if (call.get("usage") or {}).get("fallback_from")
+                                          and not call.get("error_code"))})
 
     for config in configs:
         if config == "B0":
