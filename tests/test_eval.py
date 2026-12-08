@@ -214,6 +214,16 @@ class RunnerTest(unittest.TestCase):
                          ("B1", "test", 2, 0.5, 0.5))
         self.assertEqual(len(summary["by_config_difficulty"]), 2)
 
+    def test_csv_accepts_rows_with_columns_added_later(self):
+        from tempfile import TemporaryDirectory
+        from eval.run import write_results
+        base = {"case": "a", "split": "dev", "difficulty": "easy", "config": "B1", "ranking": ["x"], "truth": "x",
+                "hit_rank": 1, "citation_validity": None, "total_tokens": 0, "seconds": 1.0, "partial": False}
+        with TemporaryDirectory() as directory:
+            write_results([base, {**base, "config": "Full", "llm_fallbacks": 1}], [], root=Path(directory))
+            header = (Path(directory) / "results" / "results.csv").read_text(encoding="utf-8").splitlines()[0]
+        self.assertTrue(header.endswith("llm_fallbacks"))
+
     def test_mechanism_scores_per_config_and_legacy_full_only(self):
         from eval.run import summarize
         base = {"split": "dev", "difficulty": "easy", "ranking": ["x"], "truth": "x", "hit_rank": 1,

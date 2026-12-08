@@ -177,7 +177,8 @@ def write_results(rows: list[dict], warnings: list[str], root: Path = ROOT, comm
                "rows": rows, "summary": summary}
     (out / "results.json").write_text(json.dumps(results, indent=1, ensure_ascii=False), encoding="utf-8")
     with (out / "results.csv").open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0]) if rows else ["case"])
+        # Older rows may lack columns added later (e.g. llm_fallbacks): use every key, first-seen order.
+        writer = csv.DictWriter(handle, fieldnames=list(dict.fromkeys(key for r in rows for key in r)) or ["case"], restval="")
         writer.writeheader()
         for r in rows:
             writer.writerow({**r, "ranking": " > ".join(r["ranking"])})
