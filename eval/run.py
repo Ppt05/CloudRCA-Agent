@@ -2,6 +2,7 @@
 
     .\\.venv\\Scripts\\python.exe -B -m eval.run --split dev --configs B0,B1,B2,Full
     .\\.venv\\Scripts\\python.exe -B -m eval.run --summarize-only
+    .\\.venv\\Scripts\\python.exe -B -m eval.run --rescore    # report-quality columns from saved runs, no LLM
 
 No PostgreSQL. LLM calls for B2/Full are saved under datasets/runs/<case>/.
 The truth (root service) comes from eval.cases and is only used for scoring.
@@ -20,7 +21,8 @@ from statistics import mean
 from backend.analysis import analyze_input
 from backend.schemas import SnapshotAnalysisInput
 from eval.cases import CASES
-from eval.metrics import ac_at_k, avg_at_k, citation_validity, hit_rank, rank_full
+from eval.metrics import (ac_at_k, accuracy_per_1k_tokens, avg_at_k, citation_validity, claims_removed_rate,
+                          hit_rank, propagation_validity, rank_full, root_source_types)
 
 ROOT = Path(__file__).parents[1] / "datasets"
 CONFIGS = ("B0", "B1", "B2", "Full")
@@ -67,14 +69,15 @@ def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT) -> d
     registry = correlation["evidence"]
     rows = []
 
-    def row(config, ranking, *, seconds, calls=(), validity=None, partial=False, fallback=False):
+    def row(config, ranking, *, seconds, calls=(), validity=None, partial=False, fallback=False, quality=None):
         rows.append({"case": case, "split": spec.split, "difficulty": spec.difficulty, "config": config,
                      "truth": spec.root_service, "ranking": ranking[:5], "hit_rank": hit_rank(ranking[:5], spec.root_service),
                      "citation_validity": validity, "llm_calls": len(calls), "total_tokens": _usage_tokens(list(calls)),
                      "seconds": round(seconds, 3), "partial": bool(partial), "full_fallback": fallback,
                      # demo_mixed only: role calls answered by Groq after their provider failed (D-03, 08/12).
                      "llm_fallbacks": sum(1 for call in calls if (call.get("usage") or {}).get("fallback_from")
-                                          and not call.get("error_code"))})
+                                          and not call.get("error_code")),
+                     **(quality or {})})
 
     for config in configs:
         if config == "B0":
@@ -90,7 +93,8 @@ def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT) -> d
             report, ranked, draft = run_b2(payload, correlation, calls)
             row("B2", ranked, seconds=b1_seconds + time.monotonic() - started, calls=log,
                 validity=citation_validity(draft, registry) if draft else None,
-                partial=report is None or report["root_cause"] is None or report.get("claims_removed"))
+                partial=report is None or report["root_cause"] is None or report.get("claims_removed"),
+                quality=report_quality(draft, report, correlation))
             _save_calls(root, case, "B2", log, report)
         elif config == "Full":
             from backend.agents import SnapshotTools, investigate
@@ -104,11 +108,44 @@ def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT) -> d
             row("Full", ranking, seconds=b1_seconds + time.monotonic() - started, calls=log,
                 validity=citation_validity(draft, registry) if draft else None,
                 partial=report["root_cause"] is None or report.get("incomplete_reason")
-                or report["validation"].get("claims_removed"), fallback=fallback)
+                or report["validation"].get("claims_removed"), fallback=fallback,
+                quality=report_quality(draft, report, correlation))
             _save_calls(root, case, "Full", log, report)
         else:
             raise ValueError(f"Unknown config {config}")
     return {"rows": rows, "warnings": []}
+
+
+def report_quality(draft, report, correlation) -> dict:
+    """Report-quality columns (Ý 3) from the first draft and the final report; no LLM call."""
+    registry = correlation["evidence"]
+    services = {row["service"] for row in correlation["b1"]["services"]}
+    edges = correlation.get("graph", {}).get("edges", [])
+    return {"claims_removed_rate": claims_removed_rate(draft, registry, services, edges),
+            "root_source_types": root_source_types(report, registry) if report is not None else None,
+            "propagation_validity": propagation_validity(draft, registry, edges)}
+
+
+def rescore(rows: list[dict], root: Path = ROOT) -> list[dict]:
+    """Recompute citation and report-quality columns for saved B2/Full runs (datasets/runs/<case>/) without
+    calling the LLM. Rows whose case has no snapshot or no saved run are kept as they are."""
+    cache, out = {}, []
+    for r in rows:
+        folder, runs = root / "snapshots" / r["case"], root / "runs" / r["case"]
+        calls_path, report_path = runs / f"{r['config']}-calls.json", runs / f"{r['config']}-report.json"
+        if r["config"] not in {"B2", "Full"} or not (folder / "request.json").exists() or not calls_path.exists():
+            out.append(r)
+            continue
+        if r["case"] not in cache:
+            payload = SnapshotAnalysisInput.model_validate(json.loads((folder / "request.json").read_text(encoding="utf-8")))
+            cache[r["case"]] = analyze_input(payload)
+        correlation = cache[r["case"]]
+        log = json.loads(calls_path.read_text(encoding="utf-8"))
+        report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else None
+        draft = _first_draft(log, "b2" if r["config"] == "B2" else "synthesizer")
+        out.append({**r, "citation_validity": citation_validity(draft, correlation["evidence"]) if draft else None,
+                    **report_quality(draft, report, correlation)})
+    return out
 
 
 def _save_calls(root: Path, case: str, config: str, log: list[dict], report) -> None:
@@ -127,13 +164,22 @@ def _aggregate(rows: list[dict], manual_scores: dict) -> dict:
         value = manual_scores.get(r["case"])
         return value.get(r["config"]) if isinstance(value, dict) else value if r["config"] == "Full" else None
     mechanism = [score(r) for r in rows if score(r) is not None]
+
+    def average(key):
+        values = [r[key] for r in rows if r.get(key) is not None]
+        return round(mean(values), 4) if values else None
+    ac1, tokens = ac_at_k(rankings, truths, 1), mean(r["total_tokens"] for r in rows)
+    per_1k = accuracy_per_1k_tokens(ac1, tokens)
     return {"n": len(rows), "AC@1": ac_at_k(rankings, truths, 1), "AC@3": ac_at_k(rankings, truths, 3),
             "Avg@5": round(avg_at_k(rankings, truths, 5), 4),
             "citation_validity": round(mean(validity), 4) if validity else None,
             "mean_tokens": round(mean(r["total_tokens"] for r in rows), 1),
             "mean_seconds": round(mean(r["seconds"] for r in rows), 2),
             "partial_rate": sum(bool(r["partial"]) for r in rows) / len(rows),
-            "mechanism_score": round(mean(mechanism), 2) if mechanism else None}
+            "mechanism_score": round(mean(mechanism), 2) if mechanism else None,
+            "claims_removed_rate": average("claims_removed_rate"), "root_source_types": average("root_source_types"),
+            "propagation_validity": average("propagation_validity"),
+            "AC@1_per_1k_tokens": None if per_1k is None else round(per_1k, 4)}
 
 
 def summarize(rows: list[dict], manual_scores: dict) -> dict:
@@ -155,13 +201,19 @@ def summarize(rows: list[dict], manual_scores: dict) -> dict:
 
 def _markdown(summary: dict) -> str:
     lines = ["# Experiment A results", "", summary["note"], "",
-             "| Config | Split | n | AC@1 | AC@3 | Avg@5 | Citation | Tokens | Seconds | Partial | Mechanism |",
-             "|---|---|---|---|---|---|---|---|---|---|---|"]
+             "| Config | Split | n | AC@1 | AC@3 | Avg@5 | Citation | Tokens | Seconds | Partial | Mechanism "
+             "| Removed | Root types | Propagation | AC@1/1K tok |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+
+    def cell(value):
+        return "-" if value is None else f"{value:.2f}" if isinstance(value, float) else str(value)
     for item in summary["by_config_split"]:
         lines.append("| {config} | {split} | {n} | {AC@1:.2f} | {AC@3:.2f} | {Avg@5:.2f} | {cv} | {mean_tokens} | "
-                     "{mean_seconds} | {partial_rate:.2f} | {ms} |".format(
+                     "{mean_seconds} | {partial_rate:.2f} | {ms} | {rm} | {rt} | {pv} | {apt} |".format(
                          **item, cv="-" if item["citation_validity"] is None else f"{item['citation_validity']:.2f}",
-                         ms="-" if item["mechanism_score"] is None else item["mechanism_score"]))
+                         ms="-" if item["mechanism_score"] is None else item["mechanism_score"],
+                         rm=cell(item.get("claims_removed_rate")), rt=cell(item.get("root_source_types")),
+                         pv=cell(item.get("propagation_validity")), apt=cell(item.get("AC@1_per_1k_tokens"))))
     for warning in summary.get("warnings", []):
         lines.append(f"\n> {warning}")
     return "\n".join(lines) + "\n"
@@ -198,12 +250,16 @@ def main() -> None:
     parser.add_argument("--split", choices=("dev", "test", "all"), default="all")
     parser.add_argument("--configs", default=",".join(CONFIGS))
     parser.add_argument("--summarize-only", action="store_true", help="recompute summary (e.g. after manual scores)")
+    parser.add_argument("--rescore", action="store_true",
+                        help="recompute citation and report-quality columns from saved runs, no LLM calls")
     args = parser.parse_args()
     from scripts.experiment.export import git_commit
     path = ROOT / "results" / "results.json"
     previous = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"rows": [], "summary": {}}
     rows, warnings = previous["rows"], []
-    if not args.summarize_only:
+    if args.rescore:
+        rows = rescore(rows)
+    elif not args.summarize_only:
         from backend.config import load_settings
         configs = [c.strip() for c in args.configs.split(",") if c.strip()]
         settings = load_settings() if {"B2", "Full"} & set(configs) else None

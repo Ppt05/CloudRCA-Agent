@@ -129,6 +129,18 @@ Sau đó gộp điểm vào bảng:
 
 Kết quả nằm trong `datasets/results/results.json`, `results.csv` và `summary.md`. Trang `/results` của app đọc `results.json`.
 
+## 4. Độ đo chất lượng báo cáo (chốt trước khi chạy test)
+
+Tính tự động cho B2 và Full, không gọi LLM; B0/B1 để trống. `--rescore` tính lại từ `datasets/runs/<ca>/`.
+
+| Cột | Định nghĩa |
+|---|---|
+| Citation | Tỉ lệ evidence ID trong bản nháp đầu tồn tại trong registry và thuộc W/B (đã có) |
+| Removed | Tỉ lệ claim (root_cause, propagation, alternatives) của bản nháp đầu bị `validate_report` gỡ |
+| Root types | Số loại nguồn telemetry mà root_cause cuối cùng trích (template tính theo lineage); 0 khi không có root |
+| Propagation | Tỉ lệ claim propagation của bản nháp đầu đi theo một cạnh gọi có thật và trích ít nhất 1 span lỗi trong W |
+| AC@1/1K tok | AC@1 của nhóm chia cho (token trung bình / 1000); chỉ mang tính chỉ báo với 6 ca |
+
 ## Ghi chú
 
 - Export ngay sau khi tắt cờ: Kubernetes chỉ giữ event khoảng 1 giờ.
