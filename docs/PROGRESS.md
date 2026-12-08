@@ -813,3 +813,12 @@ Kế hoạch: [plans/2026-12-08-experiment-live-results.md](superpowers/plans/20
 
 **Cần quyết định trước khi chạy Full (chưa freeze):** hoặc thu gọn dữ liệu gửi cho từng agent (overview hiện là 10 service × 5 thành phần, kèm evidence ID; quan sát của trace), hoặc nâng trần 60 KB, hoặc dùng Groq gói trả phí. Cả ba đều là thay đổi cấu hình, phải chốt trên dev trước khi freeze.
 
+
+### 08/12 — Cách 1: thu nhỏ dữ liệu gửi agent (commit ffd7d13)
+
+- `backend/agents.py`: overview top-5 service, ≤2 evidence ID/thành phần, ranking top-5; trace agent nhận 5 trace × 2 ID, ≤15 span (lỗi trước, chỉ tag error/status), cạnh gọi của service giả thuyết; logs agent: log/metric giới hạn theo service giả thuyết đứng đầu, ≤12 log giống lỗi (cắt 200 ký tự), metric tóm tắt mean/max B vs W, template/event có giới hạn. Không đổi prompt/trọng số/ngưỡng. Test kích thước `RequestSizeTests` (RED→GREEN); suite 197 OK (2 skip).
+- Đo bằng mô hình giả: paymentFailure 263 KB → 19,2 KB/phiên (coordinator 6,4 / trace 6,4 / logs 3,1 / synthesizer 3,2 KB); adHighCpu 16,1 KB.
+- Chạy lại dev B2,Full (single_groq, 900 s), không còn 413/429:
+  - paymentFailure B2: hạng 1 (payment, checkout, frontend), 6947 token, 9 s. Full: 5 lần gọi, 12635 token, 93 s; root_cause bị loại (synthesizer để null, bản repair trích dẫn rỗng) → fallback xếp hạng B1 (hạng 1 nhưng không tính là kết quả agent).
+  - adHighCpu B2: hạng 5 (kafka). Full: root=ad, confidence low, hạng 1, 11825 token, 99 s, citation 1.0.
+- Giới hạn: mỗi ca chạy 1 lần; Full paymentFailure vẫn dựa vào fallback; chưa freeze, chưa chạy test.
