@@ -1,0 +1,39 @@
+{{- $t := .Values.target -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "cloudrca.name" . }}-capture
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+data:
+  # Same shape as datasets/experiment-config.json, with in-cluster Service URLs.
+  capture.json: |
+    {{- dict
+      "jaeger_url" $t.jaegerUrl
+      "opensearch_url" $t.opensearchUrl
+      "opensearch_index" $t.opensearchIndex
+      "log_fields" $t.logFields
+      "prometheus_url" $t.prometheusUrl
+      "metric_queries" $t.metricQueries
+      "metric_service_label" $t.metricServiceLabel
+      "namespace" $t.namespace
+      "kube_context" "in-cluster"
+      "event_service_rule" "name_prefix"
+      "label_strings" $t.labelStrings
+      | toPrettyJson | nindent 4 }}
+  # kubectl uses the pod's own projected ServiceAccount token; no user credentials.
+  kubeconfig: |
+    apiVersion: v1
+    kind: Config
+    clusters:
+      - name: in-cluster
+        cluster:
+          server: https://kubernetes.default.svc
+          certificate-authority: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+    users:
+      - name: serviceaccount
+        user:
+          tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+    contexts:
+      - name: in-cluster
+        context: {cluster: in-cluster, user: serviceaccount, namespace: {{ $t.namespace }}}
+    current-context: in-cluster

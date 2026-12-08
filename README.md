@@ -38,6 +38,8 @@ Launcher dừng đúng các tiến trình nó tạo và PostgreSQL riêng, giữ
 
 Thực nghiệm và live GKE: đặt `CLOUDRCA_CAPTURE_CONFIG=datasets/experiment-config.json` để bật nguồn "GKE live" trong UI (port-forward Jaeger/OpenSearch/Prometheus như [runbook](docs/experiment-runbook.md)). `CLOUDRCA_RESULTS_PATH` (mặc định `datasets/results/results.json`) là file mà trang `/results` đọc.
 
+Triển khai lên GKE (Docker, Helm chart, RBAC chỉ đọc, NetworkPolicy, script bật/tắt): xem [docs/k8s-runbook.md](docs/k8s-runbook.md).
+
 | Vai trò | Provider/model |
 | --- | --- |
 | Coordinator | Gemini / GEMINI_MODEL trong .env; hiện gemini-4-hydrogen |

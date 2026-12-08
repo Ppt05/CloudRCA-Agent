@@ -1,0 +1,3 @@
+# Container and chart files keep LF so builds behave the same on every OS.
+deploy/docker/** text eol=lf
+deploy/helm/** text eol=lf

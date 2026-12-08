@@ -1,0 +1,64 @@
+{{- $name := printf "%s-worker" (include "cloudrca.name" .) -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+automountServiceAccountToken: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  # Recreate: never two workers during a rollout (single advisory-lock owner).
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {{- include "cloudrca.selector" (dict "root" . "component" "worker") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: cloudrca
+        {{- include "cloudrca.selector" (dict "root" . "component" "worker") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ $name }}
+      {{- include "cloudrca.podSecurity" . | nindent 6 }}
+      terminationGracePeriodSeconds: 30
+      initContainers:
+        # Schema must exist before the queue loop; same idempotent step as the API's.
+        - name: bootstrap
+          image: {{ include "cloudrca.image" (dict "root" . "name" .Values.images.worker) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command: [python, deploy/k8s_bootstrap.py]
+          {{- include "cloudrca.containerSecurity" . | nindent 10 }}
+          env: {{- include "cloudrca.databaseEnv" . | nindent 12 }}
+          volumeMounts: {{- include "cloudrca.configMounts" . | nindent 12 }}
+          resources: {{- toYaml .Values.worker.resources | nindent 12 }}
+      containers:
+        - name: worker
+          image: {{ include "cloudrca.image" (dict "root" . "name" .Values.images.worker) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          {{- include "cloudrca.containerSecurity" . | nindent 10 }}
+          env:
+            {{- include "cloudrca.databaseEnv" . | nindent 12 }}
+            {{- range $key := list "GROQ_API_KEY" "OPENROUTER_API_KEY" "OPENROUTER_API_KEY_2" "GEMINI_API_KEY" }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef: {name: {{ $.Values.llm.existingSecret }}, key: {{ $key }}, optional: true}
+            {{- end }}
+            {{- with .Values.llm.geminiModel }}
+            - {name: GEMINI_MODEL, value: {{ . | quote }}}
+            {{- end }}
+            {{- with .Values.llm.openrouterModel }}
+            - {name: OPENROUTER_MODEL, value: {{ . | quote }}}
+            {{- end }}
+            {{- with .Values.llm.openrouterModel2 }}
+            - {name: OPENROUTER_MODEL_2, value: {{ . | quote }}}
+            {{- end }}
+          resources: {{- toYaml .Values.worker.resources | nindent 12 }}
+          volumeMounts: {{- include "cloudrca.configMounts" . | nindent 12 }}
+      volumes: {{- include "cloudrca.configVolumes" . | nindent 8 }}

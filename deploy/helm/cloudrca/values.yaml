@@ -1,0 +1,114 @@
+# Installed into its own namespace (cloudrca-app, D-04 in docs/PLAN.md):
+#   helm upgrade --install cloudrca deploy/helm/cloudrca -n cloudrca-app --create-namespace
+# No secret value lives in this file. LLM keys come from the Secret named in
+# llm.existingSecret, created by deploy/scripts/create-llm-secret.ps1 from the local .env.
+
+images:
+  # Artifact Registry path, e.g. us-central1-docker.pkg.dev/<project>/cloudrca
+  registry: ""
+  tag: "dev"
+  pullPolicy: IfNotPresent
+  api: cloudrca-api
+  worker: cloudrca-worker
+  web: cloudrca-web
+  postgres: postgres:17.6-bookworm
+
+# Namespace of the application under investigation (OTel Demo) and its stores.
+target:
+  namespace: depgraph-lab
+  # In-cluster store URLs replace the local port-forwards of docs/experiment-runbook.md.
+  jaegerUrl: http://jaeger.depgraph-lab.svc.cluster.local:16686/jaeger/ui
+  opensearchUrl: http://opensearch.depgraph-lab.svc.cluster.local:9200
+  prometheusUrl: http://prometheus.depgraph-lab.svc.cluster.local:9090
+  # Pod ports the NetworkPolicy opens towards the stores (Service targetPorts).
+  storePorts: [16686, 9200, 9090]
+  opensearchIndex: otel-logs-*
+  logFields:
+    timestamp: "@timestamp"
+    service: resource.service.name
+    severity: severity.text
+    body: body
+    trace_id: traceId
+    span_id: spanId
+    pod: resource.k8s.pod.name
+  metricQueries:
+    cpu: 'sum by (container) (rate(container_cpu_usage_seconds_total{namespace="{namespace}",container!="",container!="POD"}[1m]))'
+    memory: 'sum by (container) (container_memory_working_set_bytes{namespace="{namespace}",container!="",container!="POD"})'
+  metricServiceLabel: container
+  # Scenario flag names scrubbed from captured telemetry (same list as datasets/experiment-config.json).
+  labelStrings: [paymentFailure, adHighCpu, cartFailure, adFailure, productCatalogFailure, paymentUnreachable]
+
+llm:
+  # Secret with any of GROQ_API_KEY, OPENROUTER_API_KEY, OPENROUTER_API_KEY_2, GEMINI_API_KEY.
+  # Only the worker mounts it. Missing keys are allowed (the run degrades as it does locally).
+  existingSecret: cloudrca-llm
+  profile: demo_mixed
+  # Model ids are not secrets; empty means the code default.
+  geminiModel: ""
+  openrouterModel: ""
+  openrouterModel2: ""
+
+login:
+  # Account created by the bootstrap initContainer; the password is generated once into
+  # the Secret <release>-login and kept across upgrades and uninstall.
+  email: demo@cloudrca.local
+
+postgres:
+  database: cloudrca
+  user: cloudrca
+  storage: 5Gi
+  # Empty uses the cluster default (standard-rwo on GKE).
+  storageClass: ""
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 384Mi}
+
+api:
+  replicas: 1
+  resources:
+    requests: {cpu: 50m, memory: 192Mi}
+    limits: {memory: 512Mi}
+
+worker:
+  # Keep 1: the worker holds a PostgreSQL advisory lock, a second replica would only wait.
+  replicas: 1
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 768Mi}
+
+web:
+  replicas: 1
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 384Mi}
+
+# Read-only access for the worker in target.namespace (F11). Never secrets, never writes.
+rbac:
+  workerRules:
+    - apiGroups: [""]
+      resources: [pods, services, events]
+      verbs: [get, list, watch]
+    - apiGroups: [""]
+      resources: [pods/log]
+      verbs: [get]
+    - apiGroups: [apps]
+      resources: [deployments, replicasets]
+      verbs: [get, list, watch]
+    - apiGroups: [events.k8s.io]
+      resources: [events]
+      verbs: [get, list, watch]
+  # The API only answers the UI's "kubernetes ✓" probe (kubectl auth can-i list events).
+  apiProbe: true
+
+networkPolicy:
+  enabled: true
+  # Kubernetes API endpoint for the worker. On GKE: kubectl get endpoints kubernetes -n default
+  # (public endpoint IP/32, or the private control-plane range). Empty skips the rule; the
+  # HTTPS rule below then still lets a public endpoint through.
+  kubeApiCidrs: []
+  # NetworkPolicy cannot match host names (api.groq.com, openrouter.ai,
+  # generativelanguage.googleapis.com). The worker gets TCP 443 to the internet,
+  # excluding private ranges, so it still cannot reach other in-cluster services.
+  llmEgress:
+    enabled: true
+    except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
