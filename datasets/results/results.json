@@ -1,0 +1,225 @@
+{
+ "generated_at": "2026-12-08T08:30:24+00:00",
+ "git_commit": "a2e2ac5a99aff107fc4d104da719055653f3f64d",
+ "rows": [
+  {
+   "case": "paymentFailure",
+   "split": "dev",
+   "difficulty": "easy",
+   "config": "B0",
+   "truth": "payment",
+   "ranking": [
+    "checkout",
+    "frontend",
+    "payment",
+    "frontend-proxy",
+    "ad"
+   ],
+   "hit_rank": 3,
+   "citation_validity": null,
+   "llm_calls": 0,
+   "total_tokens": 0,
+   "seconds": 17.563,
+   "partial": false,
+   "full_fallback": false
+  },
+  {
+   "case": "paymentFailure",
+   "split": "dev",
+   "difficulty": "easy",
+   "config": "B1",
+   "truth": "payment",
+   "ranking": [
+    "payment",
+    "shipping",
+    "product-catalog",
+    "frontend-proxy",
+    "checkout"
+   ],
+   "hit_rank": 1,
+   "citation_validity": null,
+   "llm_calls": 0,
+   "total_tokens": 0,
+   "seconds": 17.563,
+   "partial": true,
+   "full_fallback": false
+  },
+  {
+   "case": "adHighCpu",
+   "split": "dev",
+   "difficulty": "hard",
+   "config": "B0",
+   "truth": "ad",
+   "ranking": [
+    "email",
+    "shipping",
+    "ad",
+    "product-catalog",
+    "frontend-proxy"
+   ],
+   "hit_rank": 3,
+   "citation_validity": null,
+   "llm_calls": 0,
+   "total_tokens": 0,
+   "seconds": 7.406,
+   "partial": false,
+   "full_fallback": false
+  },
+  {
+   "case": "adHighCpu",
+   "split": "dev",
+   "difficulty": "hard",
+   "config": "B1",
+   "truth": "ad",
+   "ranking": [
+    "ad",
+    "email",
+    "shipping",
+    "product-catalog",
+    "payment"
+   ],
+   "hit_rank": 1,
+   "citation_validity": null,
+   "llm_calls": 0,
+   "total_tokens": 0,
+   "seconds": 7.406,
+   "partial": true,
+   "full_fallback": false
+  },
+  {
+   "case": "paymentFailure",
+   "split": "dev",
+   "difficulty": "easy",
+   "config": "B2",
+   "truth": "payment",
+   "ranking": [],
+   "hit_rank": null,
+   "citation_validity": null,
+   "llm_calls": 1,
+   "total_tokens": 0,
+   "seconds": 245.578,
+   "partial": true,
+   "full_fallback": false,
+   "llm_fallbacks": 0
+  },
+  {
+   "case": "paymentFailure",
+   "split": "dev",
+   "difficulty": "easy",
+   "config": "Full",
+   "truth": "payment",
+   "ranking": [
+    "payment",
+    "shipping",
+    "product-catalog",
+    "frontend-proxy",
+    "checkout"
+   ],
+   "hit_rank": 1,
+   "citation_validity": null,
+   "llm_calls": 1,
+   "total_tokens": 0,
+   "seconds": 244.953,
+   "partial": true,
+   "full_fallback": true,
+   "llm_fallbacks": 0
+  },
+  {
+   "case": "adHighCpu",
+   "split": "dev",
+   "difficulty": "hard",
+   "config": "B2",
+   "truth": "ad",
+   "ranking": [],
+   "hit_rank": null,
+   "citation_validity": null,
+   "llm_calls": 1,
+   "total_tokens": 0,
+   "seconds": 255.0,
+   "partial": true,
+   "full_fallback": false,
+   "llm_fallbacks": 0
+  },
+  {
+   "case": "adHighCpu",
+   "split": "dev",
+   "difficulty": "hard",
+   "config": "Full",
+   "truth": "ad",
+   "ranking": [
+    "ad",
+    "email",
+    "shipping",
+    "product-catalog",
+    "payment"
+   ],
+   "hit_rank": 1,
+   "citation_validity": null,
+   "llm_calls": 1,
+   "total_tokens": 0,
+   "seconds": 174.438,
+   "partial": true,
+   "full_fallback": true,
+   "llm_fallbacks": 0
+  }
+ ],
+ "summary": {
+  "by_config_split": [
+   {
+    "config": "B0",
+    "split": "dev",
+    "n": 2,
+    "AC@1": 0.0,
+    "AC@3": 1.0,
+    "Avg@5": 0.6,
+    "citation_validity": null,
+    "mean_tokens": 0,
+    "mean_seconds": 12.48,
+    "partial_rate": 0.0,
+    "mechanism_score": null
+   },
+   {
+    "config": "B1",
+    "split": "dev",
+    "n": 2,
+    "AC@1": 1.0,
+    "AC@3": 1.0,
+    "Avg@5": 1.0,
+    "citation_validity": null,
+    "mean_tokens": 0,
+    "mean_seconds": 12.48,
+    "partial_rate": 1.0,
+    "mechanism_score": null
+   },
+   {
+    "config": "B2",
+    "split": "dev",
+    "n": 2,
+    "AC@1": 0.0,
+    "AC@3": 0.0,
+    "Avg@5": 0.0,
+    "citation_validity": null,
+    "mean_tokens": 0,
+    "mean_seconds": 250.29,
+    "partial_rate": 1.0,
+    "mechanism_score": 1
+   },
+   {
+    "config": "Full",
+    "split": "dev",
+    "n": 2,
+    "AC@1": 1.0,
+    "AC@3": 1.0,
+    "Avg@5": 1.0,
+    "citation_validity": null,
+    "mean_tokens": 0,
+    "mean_seconds": 209.7,
+    "partial_rate": 1.0,
+    "mechanism_score": 1.5
+   }
+  ],
+  "by_config_difficulty": [],
+  "note": "6 ca (2 dev, 4 test), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.",
+  "warnings": []
+ }
+}
