@@ -2,7 +2,7 @@
 # One code base, two images:
 #   docker build -f deploy/docker/backend.Dockerfile --target api    -t cloudrca-api .
 #   docker build -f deploy/docker/backend.Dockerfile --target worker -t cloudrca-worker .
-# Build context is the repository root; .dockerignore lets in only backend/, shared/,
+# Build context is the repository root; .dockerignore lets in only backend/, shared/, eval/, scripts/demo_request.py,
 # requirements.txt and deploy/docker/ files (never .env, .local or datasets).
 
 ARG PYTHON_IMAGE=python:3.12-slim-bookworm
@@ -28,10 +28,12 @@ COPY requirements.txt deploy/docker/constraints.txt ./
 RUN pip install -r requirements.txt -c constraints.txt
 COPY backend ./backend
 COPY shared ./shared
+COPY eval ./eval
+COPY scripts/__init__.py scripts/demo_request.py ./scripts/
 COPY deploy/docker/k8s_bootstrap.py ./deploy/k8s_bootstrap.py
 RUN groupadd --system --gid 10001 cloudrca \
  && useradd --system --uid 10001 --gid cloudrca --home-dir /app --shell /usr/sbin/nologin cloudrca \
- && python -m compileall -q backend shared
+ && python -m compileall -q backend shared eval scripts
 USER 10001:10001
 
 FROM base AS api

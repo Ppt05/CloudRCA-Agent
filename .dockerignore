@@ -1,8 +1,12 @@
-# Allow-list: the backend images need only these. Everything else (.env, .local,
+# Allow-list: the backend images need only these (eval/cases.py backs the experiment-case list,
+# scripts/demo_request.py the demo route). Everything else (.env, .local,
 # datasets, .venv, frontend) stays out of the build context.
 *
 !backend/
 !shared/
+!eval/
+!scripts/__init__.py
+!scripts/demo_request.py
 !requirements.txt
 !deploy/docker/constraints.txt
 !deploy/docker/k8s_bootstrap.py
