@@ -39,6 +39,24 @@ def capture_live(settings, window, baseline):
         return capture(config, tuple(window), tuple(baseline) if baseline else None, client=client, kubectl=kubectl)
 
 
+def _resolve_case(database, settings, job):
+    """Turn an experiment_case request into the case's frozen SnapshotAnalysisInput dict (loaded server-side)."""
+    from backend.cases import load_case_input
+    from backend.schemas import ExperimentCaseInput
+    request = ExperimentCaseInput.model_validate(job["input_snapshot"])
+    if request.mode == "replay":
+        frozen = database.input_of(request.replay_of)
+        if not frozen or "source" in frozen:
+            raise ProviderUnavailable("replay_snapshot_mismatch")
+        frozen = {key: value for key, value in frozen.items() if key not in {"mode", "replay_of"}}
+        return {**frozen, "mode": "replay", "replay_of": request.replay_of}
+    loaded = load_case_input(settings or load_settings(), request.case)
+    if loaded is None:
+        raise ProviderUnavailable("experiment_case_not_found")
+    database.event(job["id"], "capture", f"Loaded frozen experiment snapshot {request.case}")
+    return {**loaded, "mode": request.mode, "method": request.method}
+
+
 def _resolve_live(database, settings, job):
     """Turn a gke_live request into a frozen SnapshotAnalysisInput dict; returns (input, capture gaps)."""
     live = LiveAnalysisInput.model_validate(job["input_snapshot"])
@@ -50,7 +68,7 @@ def _resolve_live(database, settings, job):
         return {**frozen, "mode": "replay", "replay_of": live.replay_of}, []
     database.event(job["id"], "capture", "Capturing W/B telemetry from GKE stores")
     captured = capture_live(settings or load_settings(), live.window, live.baseline)
-    return {**captured["payload"], "mode": live.mode}, captured["gaps"]
+    return {**captured["payload"], "mode": live.mode, "method": live.method}, captured["gaps"]
 
 
 def _run_llm(database, settings, owner, job, payload, result):
@@ -77,7 +95,10 @@ def _run_llm(database, settings, owner, job, payload, result):
     calls = ModelCalls(settings or load_settings(), budget, gate,
                        lambda role, digest, message, usage, error, provider, model: database.save_call(job["id"], role, digest, message, usage, error, provider, model), replay)
     tools = SnapshotTools(result, payload, budget, gate, event)
-    result["_report"] = investigate(payload, result, calls, tools, event)
+    # A cassette only replays under the method it was recorded with.
+    method = (database.input_of(payload.replay_of) or {}).get("method", "full") if payload.mode == "replay" else payload.method
+    result["_report"] = investigate(payload, result, calls, tools, event, routed=method == "full_routed")
+    result["_report"]["method"] = method
     stored_calls = database.calls(job["id"])
     result["llm_used"] = any(call["response"] is not None for call in stored_calls)
     result["mode"] = payload.mode
@@ -104,6 +125,10 @@ def run_once(database: Database, settings=None):
             raw, capture_gaps = job["input_snapshot"], []
             if isinstance(raw, dict) and raw.get("source") == "gke_live":
                 raw, capture_gaps = _resolve_live(database, settings, job)
+                payload = SnapshotAnalysisInput.model_validate(raw)
+                database.replace_input(job["id"], raw)
+            elif isinstance(raw, dict) and raw.get("source") == "experiment_case":
+                raw = _resolve_case(database, settings or load_settings(), job)
                 payload = SnapshotAnalysisInput.model_validate(raw)
                 database.replace_input(job["id"], raw)
             else:

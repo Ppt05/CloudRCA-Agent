@@ -5,9 +5,11 @@ from pathlib import Path
 
 
 class CasesTest(unittest.TestCase):
-    def test_cases_have_six_with_two_dev(self):
-        from eval.cases import CASES
-        self.assertEqual(len(CASES), 6)
+    def test_cases_have_twelve_with_two_dev_four_test_six_test2(self):
+        from eval.cases import CASES, FAULT_TYPES
+        self.assertEqual(len(CASES), 12)
+        self.assertEqual([sum(c.split == s for c in CASES.values()) for s in ("dev", "test", "test2")], [2, 4, 6])
+        self.assertEqual(set(FAULT_TYPES), set(CASES))
         self.assertEqual(sorted(k for k, c in CASES.items() if c.split == "dev"), ["adHighCpu", "paymentFailure"])
         self.assertEqual(CASES["paymentUnreachable"].root_service, "checkout")
         self.assertEqual(CASES["paymentFailure"].on_variant, "100%")
@@ -132,6 +134,76 @@ class ExportTest(unittest.TestCase):
         payload["signals"]["metrics"].append(sample(w0 + 2, 0.60))
         self.assertEqual(validate_capture(payload, "ad", "cpu"), (True, []))
 
+
+    def test_supplementary_cases_have_predefined_checks(self):
+        from eval.cases import CASES
+        from scripts.experiment.export import fault_check
+        self.assertEqual({c for c, spec in CASES.items() if spec.split == "test2"},
+                         {"emailMemoryLeak", "recommendationCacheFailure", "productCatalogLockContention",
+                          "adScaleZero", "recommendationOOM", "cartCpuThrottle"})
+        self.assertEqual(fault_check("emailMemoryLeak"), {"resource": "memory", "fallback_resource": None, "latency": False,
+                                                          "absent": False, "events": False})
+        self.assertTrue(fault_check("adScaleZero")["absent"])
+        self.assertTrue(fault_check("recommendationOOM")["events"])
+        self.assertTrue(fault_check("cartCpuThrottle")["latency"])
+        self.assertEqual(fault_check("recommendationCacheFailure")["fallback_resource"], "memory")
+        self.assertTrue(fault_check("productCatalogLockContention")["latency"])
+        self.assertEqual(fault_check("cartFailure"), {"resource": None, "fallback_resource": None, "latency": False,
+                                                      "absent": False, "events": False})
+
+    def test_absent_root_needs_spans_to_drop_to_a_tenth(self):
+        from scripts.experiment.export import MIN_LATENCY_SPANS, validate_capture
+        n = MIN_LATENCY_SPANS
+        gone = _payload([("frontend", True)] * 3 + [("ad", False)] * 1, [("ad", False)] * n)
+        self.assertEqual(validate_capture(gone, "ad", absent=True), (True, []))
+        still = _payload([("ad", False)] * (n // 2), [("ad", False)] * n)
+        self.assertEqual(validate_capture(still, "ad", absent=True), (False, ["no_fault_signal_in_W"]))
+        thin = _payload([("frontend", False)], [("ad", False)] * (n // 4))
+        self.assertEqual(validate_capture(thin, "ad", absent=True), (False, ["no_fault_signal_in_W"]))
+
+    def test_event_case_passes_on_a_root_warning_event(self):
+        from scripts.experiment.export import validate_capture
+        payload = _payload([("recommendation", False)] * 30, [("recommendation", False)] * 30)
+        w0 = payload["window"][0]
+        event = lambda kind, service="recommendation": {"uid": kind + service, "service": service, "timestamp_us": w0 + 1,
+                                                         "event_type": kind, "reason": "BackOff"}
+        payload["signals"] = {"metrics": [], "events": [event("Normal"), event("Warning", "cart")]}
+        self.assertEqual(validate_capture(payload, "recommendation", events=True), (False, ["no_fault_signal_in_W"]))
+        payload["signals"]["events"].append(event("Warning"))
+        self.assertEqual(validate_capture(payload, "recommendation", events=True), (True, []))
+
+    def test_errors_or_resource_falls_back_to_metric(self):
+        from scripts.experiment.export import validate_capture
+        payload = _payload([("recommendation", True)], [("recommendation", False)])
+        w0, b0 = payload["window"][0], payload["baseline"][0]
+        sample = lambda t, v: {"service": "recommendation", "resource": "memory", "timestamp_us": t, "value": v}
+        payload["signals"] = {"metrics": [sample(b0 + 1, 100.0), sample(w0 + 1, 120.0)], "events": []}
+        self.assertEqual(validate_capture(payload, "recommendation", fallback_resource="memory"),
+                         (False, ["no_fault_signal_in_W"]))
+        payload["signals"]["metrics"].append(sample(w0 + 2, 400.0))
+        self.assertEqual(validate_capture(payload, "recommendation", fallback_resource="memory"), (True, []))
+        # Enough root errors pass without any metric.
+        many = _payload([("recommendation", True)] * 3, [("recommendation", False)])
+        self.assertEqual(validate_capture(many, "recommendation", fallback_resource="memory"), (True, []))
+
+    def test_latency_case_needs_p95_doubled_with_enough_spans(self):
+        from scripts.experiment.export import MIN_LATENCY_SPANS, validate_capture
+
+        def with_durations(payload, bounds_key, durations):
+            spans = [span for t in payload["snapshot"]["data"] for span in t["spans"]
+                     if payload[bounds_key][0] <= span["startTime"] < payload[bounds_key][1]]
+            for span, duration in zip(spans, durations):
+                span["duration"] = duration
+            return payload
+
+        n = MIN_LATENCY_SPANS
+        slow = _payload([("product-catalog", False)] * n, [("product-catalog", False)] * n)
+        slow = with_durations(with_durations(slow, "window", [5000] * n), "baseline", [1000] * n)
+        self.assertEqual(validate_capture(slow, "product-catalog", latency=True), (True, []))
+        mild = with_durations(slow, "window", [1500] * n)
+        self.assertEqual(validate_capture(mild, "product-catalog", latency=True), (False, ["no_fault_signal_in_W"]))
+        few = _payload([("product-catalog", False)] * (n - 1), [("product-catalog", False)] * n)
+        self.assertEqual(validate_capture(few, "product-catalog", latency=True), (False, ["no_fault_signal_in_W"]))
 
 class MetricsTest(unittest.TestCase):
     def test_ac_and_avg_by_hand(self):

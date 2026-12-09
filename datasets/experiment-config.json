@@ -38,6 +38,9 @@
     "paymentUnreachable",
     "productCatalogFailure",
     "productCatalogLockContention",
-    "recommendationCacheFailure"
+    "recommendationCacheFailure",
+    "adScaleZero",
+    "recommendationOOM",
+    "cartCpuThrottle"
   ]
 }

@@ -12,7 +12,7 @@ class Case(NamedTuple):
     on_variant: str
     root_service: str
     mechanism: str
-    split: Literal["dev", "test"]
+    split: Literal["dev", "test", "test2"]  # test2: supplementary test cases, added on 2026-12-10
     difficulty: Literal["easy", "medium", "hard"]
     description: str  # neutral symptom report given to the incident; no flag or root service names
 
@@ -36,4 +36,35 @@ CASES: dict[str, Case] = {
     "paymentUnreachable": Case("paymentUnreachable", "on", "checkout",
                                "checkout is configured with a bad payment address and cannot connect",
                                "test", "hard", "Người dùng báo không hoàn tất được đơn hàng."),
+    # Supplementary test split, added after the first test run excluded 2 of 4 test cases.
+    # Fixed, with their validity checks in scripts/experiment/export.py, before any capture.
+    "emailMemoryLeak": Case("emailMemoryLeak", "10000x", "email",
+                            "email leaks memory on every request; its container memory keeps growing",
+                            "test2", "hard", "Đặt hàng chậm dần theo thời gian, đôi lúc bước xác nhận đơn treo lâu."),
+    "recommendationCacheFailure": Case("recommendationCacheFailure", "on", "recommendation",
+                                       "recommendation cache fails and keeps growing; ListRecommendations slows or fails",
+                                       "test2", "medium", "Trang sản phẩm tải chậm, phần gợi ý đôi khi không hiển thị."),
+    "productCatalogLockContention": Case("productCatalogLockContention", "on", "product-catalog",
+                                         "lock contention on the product catalog database raises product lookup latency",
+                                         "test2", "hard", "Duyệt danh mục và mở trang sản phẩm chậm hơn bình thường."),
+    # Infrastructure faults injected with kubectl (scripts/experiment/infra.py), not flagd; flag = case name,
+    # on_variant = the change made. Fixed with their validity checks before capture (10/12/2026).
+    "adScaleZero": Case("adScaleZero", "replicas=0", "ad",
+                        "the ad deployment is scaled to zero replicas; callers cannot reach ad",
+                        "test2", "medium", "Trang web hiển thị thiếu một phần nội dung, giao diện báo lỗi ở một số trang."),
+    "recommendationOOM": Case("recommendationOOM", "limits.memory=30Mi", "recommendation",
+                              "recommendation memory limit is below its working set; the container is OOM-killed and restarts",
+                              "test2", "medium", "Trang sản phẩm lúc được lúc không, một số phần trên trang bị lỗi."),
+    "cartCpuThrottle": Case("cartCpuThrottle", "limits.cpu=3m", "cart",
+                            "cart CPU limit far below its demand; CPU throttling raises cart latency",
+                            "test2", "hard", "Thêm hàng vào giỏ và xem giỏ hàng chậm bất thường."),
+}
+
+# Fault-type category of each case (eval-only, like the root service), for the automatic "đúng loại lỗi" check
+# in eval/fault_type.py. Fixed from the injected fault, before the new cases were captured (10/12/2026).
+FAULT_TYPES: dict[str, str] = {
+    "paymentFailure": "error_return", "adHighCpu": "cpu", "cartFailure": "connection", "adFailure": "error_return",
+    "productCatalogFailure": "error_return", "paymentUnreachable": "connection", "emailMemoryLeak": "memory",
+    "recommendationCacheFailure": "memory", "productCatalogLockContention": "latency", "adScaleZero": "unavailable",
+    "recommendationOOM": "memory", "cartCpuThrottle": "cpu",
 }

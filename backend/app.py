@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.config import Settings, load_settings
 from backend.database import Database
-from backend.schemas import AnalysisRequest, IncidentInput, LiveAnalysisInput, SnapshotAnalysisInput
+from backend.schemas import AnalysisRequest, ExperimentCaseInput, IncidentInput, LiveAnalysisInput, SnapshotAnalysisInput
 from backend.auth import LoginInput
 from shared.json_input import reject_constant, unique_object
 
@@ -147,6 +147,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             status["kubernetes"] = "unavailable"
         return status
 
+    @app.get("/api/experiments/cases")
+    def experiment_cases():
+        from backend.cases import available_cases
+        return available_cases(settings)
+
     @app.get("/api/experiments/results")
     def experiment_results():
         from pathlib import Path
@@ -182,6 +187,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def enqueue(incident_id: UUID, payload: AnalysisRequest):
         if isinstance(payload, LiveAnalysisInput) and not settings.capture_config_path:
             raise HTTPException(409, "Chưa cấu hình thu dữ liệu GKE live (CLOUDRCA_CAPTURE_CONFIG)")
+        if isinstance(payload, ExperimentCaseInput):
+            from backend.cases import available_cases
+            if payload.case not in {item["case"] for item in available_cases(settings)}:
+                raise HTTPException(404, "Không tìm thấy snapshot của ca thực nghiệm này")
         try:
             result = db().enqueue(incident_id, payload.model_dump(mode="json", by_alias=True))
         except ValueError:
@@ -215,6 +224,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "Report not available")
         return result
 
+    @app.get("/api/investigations/{investigation_id}/case")
+    def investigation_case(investigation_id: UUID):
+        """The experiment case (with its answer, for the human only) an investigation re-ran, or null."""
+        from backend.cases import case_for_window
+        frozen = db().input_of(investigation_id)
+        return case_for_window(settings, frozen.get("window")) if isinstance(frozen, dict) else None
+
     @app.get("/api/investigations/{investigation_id}/events")
     def events(investigation_id: UUID):
         if db().investigation(investigation_id) is None:
@@ -223,7 +239,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/investigations/{investigation_id}/correlation")
     def correlation(investigation_id: UUID):
-        result = db().result(investigation_id)
+        result = db().result(investigation_id, full=False)
         if result is None:
             raise HTTPException(404, "Correlation result not available")
         return result

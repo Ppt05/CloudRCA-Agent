@@ -29,15 +29,16 @@ class AgentTests(unittest.TestCase):
         self.tools = SnapshotTools(self.correlation, self.payload, self.budget, nullcontext,
                                    lambda *args: self.events.append(args))
 
-    def test_nine_read_only_tools_scope_validation_and_source_content(self):
-        self.assertEqual(len(ALL_TOOLS), 9)
+    def test_ten_read_only_tools_scope_validation_and_source_content(self):
+        self.assertEqual(len(ALL_TOOLS), 10)
         self.assertEqual(self.tools.call('shell', {}, ALL_TOOLS)['error'], 'tool_not_allowed')
         self.assertIn('error', self.tools.call('search_logs', {'service': 'not-observed'}, ALL_TOOLS))
         self.assertIn('error', self.tools.call('query_metric', {'metric_key': 'arbitrary-promql'}, ALL_TOOLS))
         self.assertIn('error', self.tools.call('get_k8s_events', {'namespace': 'kube-system'}, ALL_TOOLS))
         self.assertIn('error', self.tools.call('find_traces', {'start': 0, 'end': 99_000_000_000}, ALL_TOOLS))
         for name in ALL_TOOLS:
-            args = {'evidence_id': next(eid for eid,v in self.correlation['evidence'].items() if v.get('scope')=='W')} if name == 'get_evidence' else {}
+            args = {'evidence_id': next(eid for eid,v in self.correlation['evidence'].items() if v.get('scope')=='W')} if name == 'get_evidence' \
+                else {'service': 'checkout'} if name == 'get_neighbors' else {}
             result = self.tools.call(name, args, ALL_TOOLS)
             self.assertNotIn('error', result)
         result = self.tools.call('search_logs', {}, ALL_TOOLS)
@@ -811,7 +812,9 @@ class SynthesisRuleTests(unittest.TestCase):
         self.correlation = analyze_input(self.payload)
         ev = self.correlation['evidence']
         self.log = next(k for k, v in ev.items() if v['source'] == 'normalized_log_snapshot' and v.get('scope') == 'W' and v['service'] == 'payment')
-        self.metric = next(k for k, v in ev.items() if v['source'] == 'metric_sample' and v.get('scope') == 'W' and v['service'] == 'payment')
+        # Second source type: payment's W error span (payment's W metrics are not above baseline, so they no longer count).
+        self.metric = next(k for k, v in ev.items() if v['source'] == 'jaeger_snapshot' and v.get('scope') == 'W'
+                           and v['service'] == 'payment' and v.get('error_marked'))
         self.log2 = [k for k, v in ev.items() if v['source'] == 'normalized_log_snapshot' and v.get('scope') == 'W' and v['service'] == 'payment'][1]
 
     def run_graph(self, coordinator, trace, logs, synth, repair=None):
