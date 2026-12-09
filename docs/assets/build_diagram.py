@@ -138,42 +138,49 @@ def build() -> str:
     add(box(845, 132, 340, 100, "shared/capture.py", ["chuẩn hoá cửa sổ W + baseline B", "che nhãn đáp án · redaction secret/IP"], logos=("python",), stroke=GREEN))
     add(box(845, 262, 340, 80, "Snapshot đóng băng", ["JSON · cùng schema cho live và replay"], stroke=GREEN))
     add(box(845, 372, 340, 110, "B0 thống kê · B1 đồ thị", ["đồ thị gọi service từ span lỗi", "Σ wᵢ·chỉ số × (1 − λ·P_prop)", "không gọi LLM"], stroke=GREEN))
-    add(note(905, 500, 230, 54, ["Top-5 dịch vụ nghi vấn"], rot=-1.2))
+    add(note(860, 494, 320, 64, ["Top-5 nghi vấn + manh mối đồ thị:", "error frontier · cạnh có lỗi tăng"], rot=-1.2))
     for yy in (175, 280, 386, 490):
         add(arrow(f"M758,{yy} C800,{yy} 805,{(yy + 190) / 2} 840,190", ORANGE))
     add(arrow("M1015,234 L1015,258", GREEN))
     add(arrow("M1015,344 L1015,368", GREEN))
     add(arrow("M1015,484 L1015,500", GREEN))
 
-    # ④ LangGraph multi-agent
-    add(frame(1250, 100, 620, 470, "④ Điều tra đa agent · LangGraph", VIOLET))
+    # ④ LangGraph multi-agent, Full-Routed
+    add(frame(1250, 100, 620, 470, "④ Điều tra đa agent · Full-Routed", VIOLET))
     add(logo("langgraph", 1590, 86, 28))
-    add(box(1275, 135, 570, 86, "Coordinator · lập giả thuyết", ["Gemini (Google AI Studio)"], logos=("googlegemini",), stroke=VIOLET, fill="#F6F2FF"))
-    add(box(1275, 250, 275, 120, "Trace agent", ["Groq · gpt-oss-120b", "find_traces, get_trace,", "service dependencies"], logos=("groq",), stroke=VIOLET))
-    add(box(1570, 250, 275, 120, "Logs / context agent", ["Nemotron Super VL", "OpenRouter key 1", "log, metric, k8s events"], logos=("nvidia", "openrouter"), stroke=VIOLET))
-    add(box(1275, 400, 570, 92, "Synthesizer (+1 lượt sửa schema)", ["Nemotron 3 Ultra · OpenRouter key 2 · kiểm citation"], logos=("nvidia", "openrouter"), stroke=VIOLET, fill="#F6F2FF"))
-    add(arrow("M1410,223 L1410,246", VIOLET))
-    add(arrow("M1552,310 L1566,310", VIOLET))
-    add(arrow("M1707,372 L1707,396", VIOLET))
-    add(arrow("M1800,248 C1800,236 1800,232 1800,224", VIOLET, dash="4 4"))
-    add(text(1790, 242, "↺ re-plan ≤1 vòng", 15, VIOLET, "end", italic=True))
-    add(text(1275, 520, "9 công cụ chỉ đọc trên snapshot · không shell, không Secret", 17, MUTED))
-    add(text(1275, 544, "fallback demo: lỗi Gemini/OpenRouter → thử lại 1 lần bằng Groq", 17, MUTED))
-    add(arrow("M1135,525 C1200,525 1220,180 1270,178", GREEN))
+    add(box(1275, 128, 570, 74, "Coordinator · tối đa 3 giả thuyết", ["mỗi giả thuyết: lỗi của chính một service"], logos=("googlegemini",), stroke=VIOLET, fill="#F6F2FF"))
+    add(box(1275, 222, 570, 74, "Router (supervisor) · chọn bước kế tiếp", ["≤ 6 quyết định · dừng khi giả thuyết đã xác nhận"], logos=("groq",), stroke=VIOLET, fill="#F6F2FF"))
+    add(box(1275, 324, 275, 92, "Trace agent", ["find_traces, get_trace,", "get_neighbors"], logos=("groq",), stroke=VIOLET))
+    add(box(1570, 324, 275, 92, "Logs / context agent", ["log template, metric", "CPU/RAM, k8s events"], logos=("nvidia", "openrouter"), stroke=VIOLET))
+    add(box(1275, 440, 275, 90, "Synthesizer", ["viết báo cáo · 1 lượt sửa"], logos=("nvidia", "openrouter"), stroke=VIOLET))
+    add(box(1570, 440, 275, 90, "Validator tất định", ["citation · W · metric > B", "lan truyền khớp cạnh gọi"], stroke=RED, fill="#FFF1F0"))
+    add(arrow("M1560,204 L1560,218", VIOLET))
+    add(arrow("M1400,298 L1400,320", VIOLET))
+    add(arrow("M1440,320 L1440,302", VIOLET, dash="4 4"))
+    add(arrow("M1690,298 L1690,320", VIOLET))
+    add(arrow("M1730,320 L1730,302", VIOLET, dash="4 4"))
+    add(text(1560, 316, "trace · logs", 15, VIOLET, "middle", italic=True))
+    add(arrow("M1273,262 C1252,300 1252,470 1271,480", VIOLET))
+    add(text(1262, 556, "đã xác nhận / hết ngân sách → tổng hợp", 15, VIOLET, italic=True))
+    add(arrow("M1552,483 L1566,483", RED))
+    add(arrow("M1848,250 C1866,225 1866,185 1849,168", VIOLET, dash="4 4"))
+    add(text(1826, 217, "↺ replan ≤1", 15, VIOLET, "end", italic=True))
+    add(text(1580, 556, "không đứng vững → Top-5 của B1", 15, RED, italic=True))
+    add(arrow("M1135,525 C1200,525 1220,170 1270,165", GREEN))
 
     # ⑤ Application
     add(frame(30, 640, 1180, 520, "⑤ Ứng dụng · FastAPI + PostgreSQL + worker", BLUE))
-    add(box(60, 690, 300, 132, "Next.js UI", ["tạo sự cố, chọn nguồn:", "snapshot · GKE live · replay", "xem báo cáo, evidence"], logos=("nextdotjs",), stroke=BLUE, fill="#F1F6FF"))
+    add(box(60, 690, 300, 132, "Next.js UI", ["chọn ca thực nghiệm thật,", "GKE live hoặc replay;", "đáp án hiện sau kết luận"], logos=("nextdotjs",), stroke=BLUE, fill="#F1F6FF"))
     add(box(450, 690, 300, 132, "FastAPI", ["phiên đăng nhập HttpOnly", "/api/incidents …/report", "/api/evidence/{id}"], logos=("fastapi",), stroke=BLUE))
     add(box(840, 690, 340, 132, "PostgreSQL", ["hàng đợi investigation", "FOR UPDATE SKIP LOCKED", "llm_call: hash request, usage"], logos=("postgresql",), stroke=BLUE))
-    add(box(840, 900, 340, 118, "Worker", ["advisory lock: 1 worker chạy", "capture_live → B1 → LangGraph", "ngân sách 5 phút · 12 lượt LLM"], logos=("python",), stroke=BLUE))
+    add(box(840, 900, 340, 118, "Worker", ["advisory lock: 1 worker chạy", "capture_live → B1 → LangGraph", "5 phút · 12 lượt LLM · 30 tool"], logos=("python",), stroke=BLUE))
     add(box(450, 900, 300, 118, "Báo cáo + evidence", ["root_cause, propagation,", "alternatives, gaps", "mỗi phát biểu có evidence ID"], stroke=BLUE, fill="#F1F6FF"))
     add(note(60, 920, 300, 98, ["Replay cassette: phát lại", "lượt LLM đã ghi, 0 token mới,", "cùng snapshot"], rot=1.2))
 
     # ⑥ Evaluation
     add(frame(1250, 640, 620, 520, "⑥ Đánh giá thực nghiệm", RED))
-    add(box(1275, 690, 570, 112, "eval/run.py · B0 / B1 / B2 / Full", ["snapshot đóng băng + nhãn tách riêng (datasets/labels)", "B2 = 1 LLM đọc toàn bộ · Full = pipeline ④"], logos=("python",), stroke=RED, fill="#FFF1F0"))
-    add(box(1275, 832, 275, 112, "Chỉ số", ["AC@1 · AC@3 · Avg@5", "citation validity", "điểm cơ chế (chấm tay)"], stroke=RED))
+    add(box(1275, 690, 570, 112, "eval/run.py · B0 / B1 / B2 / Full-Routed", ["snapshot đóng băng + nhãn tách riêng (datasets/labels)", "B2 = 1 lượt LLM trên bản tóm tắt · Full-Routed = ④"], logos=("python",), stroke=RED, fill="#FFF1F0"))
+    add(box(1275, 832, 275, 112, "Chỉ số", ["AC@1 · AC@3 · Avg@5", "citation · removed", "AC@1 self · cơ chế"], stroke=RED))
     add(box(1570, 832, 275, 112, "datasets/results", ["results.json · .csv", "summary.md"], stroke=RED))
     add(box(1275, 975, 570, 82, "Trang /results trên UI", ["đọc CLOUDRCA_RESULTS_PATH, so sánh cấu hình"], logos=("nextdotjs",), stroke=RED))
     add(arrow("M1552,888 L1566,888", RED))
@@ -186,7 +193,7 @@ def build() -> str:
     add(sketch_rect(60, 1062, 1120, 70, MUTED, "#FAFAF7", r=10, width=1.6, dash="5 5"))
     add(logo("docker", 78, 1081, 30) + logo("helm", 116, 1081, 30) + logo("kubernetes", 154, 1081, 30))
     add(text(196, 1093, "Triển khai: Dockerfile api/worker + web, Helm chart ns cloudrca-app", 18, INK))
-    add(text(196, 1117, "(nhánh deploy/k8s-helm, chưa merge) · worker có Role chỉ đọc trong depgraph-lab", 16, MUTED))
+    add(text(196, 1117, "worker có Role chỉ đọc trong depgraph-lab · LLM key từ Secret ngoài Git", 16, MUTED))
 
     # ── Numbered request flow D1…D9
     flow = [
@@ -198,7 +205,7 @@ def build() -> str:
         badge(800, 590, "(D5) đọc telemetry chỉ đọc", ORANGE),
         badge(1028, 356, "(D6) B0/B1 xếp hạng", GREEN, "start"),
         badge(1160, 598, "(D7) Top-5", GREEN),
-        badge(1422, 236, "(D8) vòng agent", VIOLET, "start"),
+        badge(1700, 116, "(D8) vòng agent", VIOLET, "start"),
         arrow("M838,960 L754,960", BLUE), badge(796, 990, "(D9)|lưu", BLUE),
         arrow("M450,935 C400,880 300,860 260,826", BLUE), badge(380, 872, "(D10) đọc báo cáo", BLUE),
     ]
@@ -213,12 +220,12 @@ def build() -> str:
     # Legend
     lx, ly = 40, 1185
     add(text(lx, ly, "D1 tạo điều tra · D2 xếp hàng · D3 worker nhận việc · D4 worker gọi capture · D5 đọc telemetry chỉ đọc, che nhãn · "
-             "D6 B0/B1 xếp hạng · D7 Top-5 cho coordinator · D8 vòng agent · D9 lưu báo cáo · D10 UI đọc báo cáo/evidence · "
+             "D6 B0/B1 xếp hạng · D7 Top-5 + manh mối đồ thị · D8 router điều phối agent, validator kiểm · D9 lưu báo cáo · D10 UI đọc báo cáo/evidence · "
              "E1 gây lỗi bằng cờ flagd · E2 snapshot → đánh giá", 15, MUTED))
 
     body = "".join(s)
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img"
- aria-label="CloudRCA-Agent: luồng từ OTel Demo trên GKE qua thu thập telemetry, tương quan B1, bốn agent LangGraph tới báo cáo và đánh giá">
+ aria-label="CloudRCA-Agent: luồng từ OTel Demo trên GKE qua thu thập telemetry, tương quan B1 và manh mối đồ thị, router điều phối các agent LangGraph, validator, tới báo cáo và đánh giá">
 <defs>
 <style>text{{font-family:"Patrick Hand","Segoe Print","Comic Sans MS",cursive;}}</style>
 <filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>
