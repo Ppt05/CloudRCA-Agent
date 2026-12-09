@@ -134,6 +134,7 @@ tests/       unittest + fixture tổng hợp
 ## Giới hạn đã biết
 
 - Báo cáo có citation hợp lệ chưa có nghĩa là cơ chế nhân quả đã được chứng minh. Cạnh gọi và error frontier chỉ là manh mối để chọn chỗ điều tra; validator chỉ kiểm rằng chuỗi lan truyền *không mâu thuẫn* với đồ thị, không chứng minh nhân quả.
+- Sau lần chạy dev đầu tiên, Full-Routed được chỉnh **2 vòng** trên dev rồi chốt (tag `experiment-a-freeze`): (1) mỗi giả thuyết chỉ nói về lỗi của chính một service, agent chấm "supports" khi chính service đó lỗi trong W; (2) chỉ được "refutes" khi dữ liệu đang xem kiểm được đúng cơ chế (trace không bác giả thuyết CPU/RAM), và báo cáo thiếu danh sách rỗng được điền `[]` trước khi kiểm schema. Lần 1 agent tự kết luận đúng 1/2 ca dev, sau vòng 1 là 0/2, sau vòng 2 là 2/2. Hai ca dev vì vậy không còn là dữ liệu độc lập; chỉ tập test (chạy một lần sau khi chốt) mới dùng để báo cáo kết quả.
 - Không có thực nghiệm cắt bớt thành phần (thứ tự cố định thay router, bỏ manh mối đồ thị, bỏ validator) vì quota LLM có hạn, nên chưa tách riêng được đóng góp của router, đồ thị và validator. Cột *Removed* cho biết validator đã gỡ bao nhiêu phát biểu không có căn cứ khỏi bản nháp của Full-Routed.
 - Router dùng LLM nên đường điều tra có thể khác nhau giữa các lần chạy; mọi quyết định được ghi lại trong `budget.router_decisions`.
 - Redaction theo mẫu/khoá, chưa bắt được mọi secret không nhãn.
