@@ -183,7 +183,18 @@ def _aggregate(rows: list[dict], manual_scores: dict) -> dict:
             "mechanism_score": round(mean(mechanism), 2) if mechanism else None,
             "claims_removed_rate": average("claims_removed_rate"), "root_source_types": average("root_source_types"),
             "propagation_validity": average("propagation_validity"),
-            "AC@1_per_1k_tokens": None if per_1k is None else round(per_1k, 4)}
+            "AC@1_per_1k_tokens": None if per_1k is None else round(per_1k, 4),
+            # Full / Full-Routed: rows whose ranking came from their own root cause vs. B1's order (root null).
+            **_self_vs_fallback(rows)}
+
+
+def _self_vs_fallback(rows: list[dict]) -> dict:
+    if not rows or not all(r["config"] in {"Full", "Full-Routed"} for r in rows):
+        return {"fallback_rate": None, "AC@1_self": None, "n_self": None}
+    own = [r for r in rows if not r.get("full_fallback")]
+    return {"fallback_rate": round(sum(bool(r.get("full_fallback")) for r in rows) / len(rows), 4),
+            "AC@1_self": ac_at_k([r["ranking"] for r in own], [r["truth"] for r in own], 1) if own else None,
+            "n_self": len(own)}
 
 
 def summarize(rows: list[dict], manual_scores: dict) -> dict:
@@ -206,18 +217,20 @@ def summarize(rows: list[dict], manual_scores: dict) -> dict:
 def _markdown(summary: dict) -> str:
     lines = ["# Experiment A results", "", summary["note"], "",
              "| Config | Split | n | AC@1 | AC@3 | Avg@5 | Citation | Tokens | Seconds | Partial | Mechanism "
-             "| Removed | Root types | Propagation | AC@1/1K tok |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+             "| Removed | Root types | Propagation | AC@1/1K tok | Fallback B1 | AC@1 self (n) |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
 
     def cell(value):
         return "-" if value is None else f"{value:.2f}" if isinstance(value, float) else str(value)
     for item in summary["by_config_split"]:
         lines.append("| {config} | {split} | {n} | {AC@1:.2f} | {AC@3:.2f} | {Avg@5:.2f} | {cv} | {mean_tokens} | "
-                     "{mean_seconds} | {partial_rate:.2f} | {ms} | {rm} | {rt} | {pv} | {apt} |".format(
+                     "{mean_seconds} | {partial_rate:.2f} | {ms} | {rm} | {rt} | {pv} | {apt} | {fb} | {own} |".format(
                          **item, cv="-" if item["citation_validity"] is None else f"{item['citation_validity']:.2f}",
                          ms="-" if item["mechanism_score"] is None else item["mechanism_score"],
                          rm=cell(item.get("claims_removed_rate")), rt=cell(item.get("root_source_types")),
-                         pv=cell(item.get("propagation_validity")), apt=cell(item.get("AC@1_per_1k_tokens"))))
+                         pv=cell(item.get("propagation_validity")), apt=cell(item.get("AC@1_per_1k_tokens")),
+                         fb=cell(item.get("fallback_rate")),
+                         own="-" if item.get("n_self") is None else f"{cell(item.get('AC@1_self'))} ({item['n_self']})"))
     for warning in summary.get("warnings", []):
         lines.append(f"\n> {warning}")
     return "\n".join(lines) + "\n"

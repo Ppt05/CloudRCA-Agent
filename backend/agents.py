@@ -520,7 +520,10 @@ ROUTER_PROMPT = ('Decide the next investigation step and return {"action":"trace
                  '"hypothesis_id":"H1","reason":"..."}. trace: check one hypothesis service\'s error traces and call links. '
                  "context: check its logs, log templates and CPU/memory metrics. replan (at most once): revise the hypotheses "
                  "when the checked ones found no support. synthesize: stop when a hypothesis is supported by two telemetry "
-                 "source types, or when no remaining step is likely to help. Do not repeat a step listed in checked.")
+                 "source types, or when no remaining step is likely to help. Do not repeat a step listed in checked. "
+                 "Prefer hypotheses whose service is in error_frontier or is the callee of a link in growing_links; "
+                 "for one hypothesis, seek both trace and logs/metrics evidence; after a refuting finding, move to "
+                 "another hypothesis instead of re-checking it. error_frontier and growing_links are leads, not proof.")
 
 
 def investigate(payload, correlation, calls, tools, event, routed=False):
@@ -691,6 +694,10 @@ def investigate(payload, correlation, calls, tools, event, routed=False):
         raise ProviderUnavailable("report_validation_failed")
 
     router_log = []  # Full-Routed: each decision, for the report and the thesis tables
+    # Graph leads for the router: call links whose callee errors grew most from B to W (at most three).
+    growing_links = [{key: row[key] for key in ("caller", "callee", "errors", "evidence_ids")}
+                     for row in sorted(edge_stats(correlation), key=lambda row: -row["error_increase"])
+                     if row["error_increase"] > 0][:3] if routed else []
 
     def in_scope_hypotheses(state):
         return [item for item in state["hypotheses"]["hypotheses"] if item["service"] in services]
@@ -712,6 +719,11 @@ def investigate(payload, correlation, calls, tools, event, routed=False):
                 and budget.tool_calls + 7 + 4 <= TOOL_CALL_CAP
                 and budget.input_bytes + 2 * REPLAN_BYTES + 2 * SYNTHESIS_BYTES <= INPUT_BYTES_CAP)
         can_replan = state.get("round", 1) == 1 and budget.llm_calls + 3 + 2 <= LLM_CALL_CAP
+        confirmed = confirmed_hypotheses(state, correlation["evidence"], services)
+        if confirmed:  # PDF 7.1 step 5 stop rule, enforced in code: no router call needed
+            notes.append("router_stopped_confirmed")
+            router_log.append({"action": "synthesize", "confirmed": confirmed[0]["hypothesis_id"]})
+            return {"route": {"action": "synthesize"}, "steps": steps}
         if not fits or (not pending and not can_replan):
             notes.append("router_stopped_budget" if pending and not fits else "router_stopped_no_steps")
             router_log.append({"action": "synthesize", "forced": True})
@@ -720,6 +732,7 @@ def investigate(payload, correlation, calls, tools, event, routed=False):
         try:
             value = ask_json("router", ROUTER_PROMPT,
                              {"hypotheses": hypotheses, "findings": findings, "checked": checked,
+                              "error_frontier": overview["error_frontier"], "growing_links": growing_links,
                               "steps_left": ROUTED_STEPS - steps, "replan_available": can_replan}, limit=300)
         except ValueError:
             value = {}

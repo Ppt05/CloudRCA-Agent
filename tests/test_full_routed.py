@@ -95,6 +95,50 @@ class RoutedTests(unittest.TestCase):
         self.assertEqual(roles[:3], ["coordinator", "trace", "logs_context"])
 
 
+class RoutedStopAndLeadsTests(unittest.TestCase):
+    setUp, run_with = RoutedTests.setUp, RoutedTests.run_with
+
+    def test_confirmed_hypothesis_stops_without_asking_the_router(self):
+        registry = self.data["evidence"]
+        target = self.names[0]
+        span = next(eid for eid, row in registry.items() if row.get("source") == "jaeger_snapshot"
+                    and row.get("scope") == "W" and row.get("service") == target)
+        log = next(eid for eid, row in registry.items() if row.get("source") == "normalized_log_snapshot"
+                   and row.get("scope") in {"W", "B"})
+        finding = {"findings": [{"hypothesis_id": "H1", "verdict": "supports", "text": "t", "evidence_ids": [span, log]}]}
+        budget, seen = Budget(), []
+        names = self.names
+
+        class Calls:
+            def __init__(self):
+                self.budget = budget
+
+            def ask(self, role, messages, **kwargs):
+                self.budget.reserve_llm({"messages": messages})
+                seen.append(role)
+                if role == "coordinator":
+                    return {"content": json.dumps({"hypotheses": [{"service": n, "mechanism": "errors"} for n in names]})}
+                if role == "router":
+                    return {"content": json.dumps({"action": "trace", "hypothesis_id": "H1"})}
+                if role.startswith("synthesizer"):
+                    return {"content": json.dumps(EMPTY_REPORT)}
+                return {"content": json.dumps(finding)}
+
+        tools = SnapshotTools(self.data, self.payload, budget, nullcontext, lambda *args: None)
+        report = investigate(self.payload, self.data, Calls(), tools, lambda *args: None, routed=True)
+        self.assertEqual(seen[:4], ["coordinator", "router", "trace", "synthesizer"])
+        self.assertEqual(report["budget"]["router_decisions"][-1], {"action": "synthesize", "confirmed": "H1"})
+        self.assertIn("router_stopped_confirmed", report["gaps"])
+
+    def test_router_input_carries_graph_leads(self):
+        _, seen, _ = self.run_with([{"action": "synthesize"}])
+        body, prompt = next((body, prompt) for role, body, prompt in seen if role == "router")
+        self.assertIn("error_frontier", body)
+        self.assertIn("growing_links", body)
+        self.assertLessEqual(len(body["growing_links"]), 3)
+        self.assertIn("leads, not proof", prompt)
+
+
 class EvalConfigTests(unittest.TestCase):
     def test_full_routed_is_a_config_but_not_in_the_default_run(self):
         import inspect

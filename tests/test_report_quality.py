@@ -81,3 +81,20 @@ class SummaryAndRescoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SelfVersusFallbackTests(unittest.TestCase):
+    def test_full_rows_split_own_conclusions_from_b1_fallback(self):
+        from eval.run import _markdown, summarize
+        base = {"split": "dev", "difficulty": "easy", "truth": "x", "hit_rank": 1, "citation_validity": None,
+                "total_tokens": 1000, "seconds": 1.0, "partial": False}
+        rows = [{**base, "case": "a", "config": "Full", "ranking": ["x"], "full_fallback": False},
+                {**base, "case": "b", "config": "Full", "ranking": ["x"], "full_fallback": True},
+                {**base, "case": "c", "config": "Full", "ranking": ["y"], "full_fallback": False},
+                {**base, "case": "a", "config": "B1", "ranking": ["x"], "full_fallback": False}]
+        items = {item["config"]: item for item in summarize(rows, {})["by_config_split"]}
+        self.assertAlmostEqual(items["Full"]["fallback_rate"], 1 / 3, places=3)
+        self.assertEqual((items["Full"]["AC@1_self"], items["Full"]["n_self"]), (0.5, 2))
+        self.assertIsNone(items["B1"]["AC@1_self"])
+        text = _markdown({**summarize(rows, {}), "warnings": []})
+        self.assertIn("| 0.33 | 0.50 (2) |", text)

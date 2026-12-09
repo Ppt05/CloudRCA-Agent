@@ -143,7 +143,7 @@ Tính tự động cho B2 và Full, không gọi LLM; B0/B1 để trống. `--re
 
 ## 5. Biến thể Full-Routed (ablation, chạy sau khi chốt)
 
-Cùng snapshot, model (`single_groq`), tool, ngân sách và `validate_report` với Full; chỉ khác cách điều phối. Sau bước lập giả thuyết, một lượt LLM `router` chọn bước tiếp theo: `trace` hoặc `context` trên một giả thuyết, `replan` (tối đa 1 lần) hoặc `synthesize`. Tối đa 6 quyết định; hết ngân sách thì tự chuyển sang tổng hợp. Lựa chọn không hợp lệ hoặc lặp lại thì lấy bước chưa chạy kế tiếp (ghi `router_fallback` vào gaps). Các quyết định nằm ở `budget.router_decisions` trong report.
+Cùng snapshot, model (`single_groq`), tool, ngân sách và `validate_report` với Full; chỉ khác cách điều phối. Sau bước lập giả thuyết, một lượt LLM `router` chọn bước tiếp theo: `trace` hoặc `context` trên một giả thuyết, `replan` (tối đa 1 lần) hoặc `synthesize`. Tối đa 6 quyết định; hết ngân sách thì tự chuyển sang tổng hợp. Lựa chọn không hợp lệ hoặc lặp lại thì lấy bước chưa chạy kế tiếp (ghi `router_fallback` vào gaps). Các quyết định nằm ở `budget.router_decisions` trong report. Khi đã có giả thuyết được xác nhận (≥ 2 bằng chứng, ≥ 2 loại nguồn, 1 trong W, không bị bác bỏ), code dừng và tổng hợp ngay, không hỏi router (`router_stopped_confirmed`). Router nhận thêm `error_frontier` và tối đa 3 cạnh có lỗi tăng (`growing_links`) làm gợi ý. Bảng kết quả có cột Fallback B1 (tỉ lệ ca Full/Full-Routed không tự kết luận) và AC@1 self (n) (AC@1 trên các ca tự kết luận).
 
 Không chạy mặc định. Chạy riêng: `python -B -m eval.run --split dev --configs Full-Routed` (lời gọi lưu ở `datasets/runs/<ca>/Full-Routed-*.json`). So sánh với Full trong cùng bảng, báo cáo là ablation thăm dò.
 
