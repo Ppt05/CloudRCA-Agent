@@ -582,6 +582,17 @@ ROUTER_PROMPT = ('Decide the next investigation step and return {"action":"trace
                  "another hypothesis instead of re-checking it. error_frontier and growing_links are leads, not proof.")
 
 
+# The single post-dev prompt adjustment (09/12/2026), Full-Routed only so recorded Full sessions still replay:
+# compound hypotheses ("X fails and causes downstream impact") left the verifying agents at "inconclusive" even when
+# X's own fault in W was clear. Hypotheses now name one service's own fault; a verdict judges that fault alone.
+PLAN_RULE = (" State each hypothesis as one testable claim about one service's own fault in W; do not join it with "
+             "claims about other services or downstream impact.")
+VERDICT_RULE = (' Verdict "supports" when the observations show the hypothesis service itself faulty inside W (error '
+                "spans or error logs, or latency, CPU or memory above baseline), even if downstream impact is not observed; "
+                'mention downstream impact only in text. "refutes" when its own telemetry in W looks normal; otherwise '
+                '"inconclusive".')
+
+
 def investigate(payload, correlation, calls, tools, event, routed=False):
     """Fixed order (Full): coordinator -> trace -> logs_context [-> one re-plan] -> synthesizer.
     routed=True (Full-Routed): after planning, an LLM router picks each next step (which agent on which
@@ -618,7 +629,7 @@ def investigate(payload, correlation, calls, tools, event, routed=False):
             "Consider both error mechanisms (failed or rejected requests, exceptions, unreachable dependencies) and "
             "latency/resource mechanisms (slow calls, CPU or memory saturation); pick what the data shows. B1 may be partial. "
             "error_frontier lists services whose errors grew while none of their callees' errors grew: a lead "
-            "for where errors start, not proof of cause.")
+            "for where errors start, not proof of cause." + (PLAN_RULE if routed else ""))
     errors = strongest_errors(correlation)
 
     def brief_findings(value):
@@ -830,7 +841,7 @@ def investigate(payload, correlation, calls, tools, event, routed=False):
         if found.get("items"):
             observations["trace"] = brief_spans(tools.call("get_trace", {"trace_id": found["items"][0]["trace_id"]}, TRACE_TOOLS))
         hint = " If neighbors shows a downstream link whose errors grew, say in text that the cause may lie in that callee."
-        value = ask_json("trace", f'Verify hypothesis {hid} from these read-only trace observations.{hint} Return {{"findings":[{{"hypothesis_id":"{hid}","verdict":"supports|refutes|inconclusive","text":"...","evidence_ids":[]}}]}}.',
+        value = ask_json("trace", f'Verify hypothesis {hid} from these read-only trace observations.{hint}{VERDICT_RULE} Return {{"findings":[{{"hypothesis_id":"{hid}","verdict":"supports|refutes|inconclusive","text":"...","evidence_ids":[]}}]}}.',
                          {"hypotheses": state["hypotheses"], "focus": hid, "observations": observations})
         return {"trace": merged(state, "trace", value), "checked": [*state.get("checked", []), ["trace", hid]], "seen": seen}
 
@@ -847,7 +858,7 @@ def investigate(payload, correlation, calls, tools, event, routed=False):
             seen.append("k8s")
         observations["metrics"] = [brief_metric(tools.call("query_metric", {**scoped, "metric_key": resource}, CONTEXT_TOOLS))
                                    for resource in ("cpu", "memory")]
-        value = ask_json("logs_context", f'Verify hypothesis {hid} from these read-only observations. Return {{"findings":[{{"hypothesis_id":"{hid}","verdict":"supports|refutes|inconclusive","text":"...","evidence_ids":[]}}]}}.',
+        value = ask_json("logs_context", f'Verify hypothesis {hid} from these read-only observations.{VERDICT_RULE} Return {{"findings":[{{"hypothesis_id":"{hid}","verdict":"supports|refutes|inconclusive","text":"...","evidence_ids":[]}}]}}.',
                          {"hypotheses": state["hypotheses"], "focus": hid, "observations": observations})
         return {"context": merged(state, "context", value), "checked": [*state.get("checked", []), ["context", hid]],
                 "seen": seen}

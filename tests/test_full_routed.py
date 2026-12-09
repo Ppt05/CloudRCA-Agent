@@ -141,6 +141,27 @@ class RoutedStopAndLeadsTests(unittest.TestCase):
         self.assertIn("leads, not proof", prompt)
 
 
+class VerdictRuleTests(unittest.TestCase):
+    setUp, run_with = RoutedTests.setUp, RoutedTests.run_with
+
+    def test_routed_prompts_judge_one_service_own_fault(self):
+        from backend.agents import PLAN_RULE, VERDICT_RULE
+        _, seen, _ = self.run_with([{"action": "trace", "hypothesis_id": "H1"}, {"action": "context", "hypothesis_id": "H1"},
+                                    {"action": "synthesize"}])
+        prompts = {role: prompt for role, _, prompt in seen}
+        self.assertIn(PLAN_RULE, prompts["coordinator"])
+        self.assertIn(VERDICT_RULE, prompts["trace"])
+        self.assertIn(VERDICT_RULE, prompts["logs_context"])
+        self.assertIn("even if downstream impact is not observed", VERDICT_RULE)
+
+    def test_fixed_order_full_prompts_unchanged_for_old_replays(self):
+        from backend.agents import PLAN_RULE, VERDICT_RULE
+        _, seen, _ = self.run_with([], routed=False)
+        for role, _, prompt in seen:
+            self.assertNotIn(PLAN_RULE, prompt, role)
+            self.assertNotIn(VERDICT_RULE, prompt, role)
+
+
 class NoLabelsInAgentInputTests(unittest.TestCase):
     setUp, run_with = RoutedTests.setUp, RoutedTests.run_with
 
