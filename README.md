@@ -95,7 +95,19 @@ Các chỉ số:
 | B2 | 0,00 | 0,50 | 0,40 | 6.343 | – | – |
 | Full-Routed | 1,00 | 1,00 | 1,00 | 24.328 | 0% | 1,00 (2) |
 
-Kết quả tập test (2 ca hợp lệ: `paymentUnreachable`, `cartFailure`; 2 ca bị loại, xem *Giới hạn*): đang chờ chạy. Bảng đầy đủ ở `datasets/results/summary.md` và trang `/results`. Bản nháp bài báo: [docs/bai-bao-nhap.md](docs/bai-bao-nhap.md).
+### Tập test (chạy 1 lần trên cấu hình đã chốt; 2 ca hợp lệ, 2 ca bị loại, xem *Giới hạn*)
+
+| Cấu hình | AC@1 | AC@3 | Avg@5 | Token TB/ca | Giây TB/ca | Citation | Fallback B1 | AC@1 self (n) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| B0 | 0,50 | 1,00 | 0,90 | 0 | 14 | – | – | – |
+| B1 | 1,00 | 1,00 | 1,00 | 0 | 14 | – | – | – |
+| B2 | 0,50 | 1,00 | 0,90 | 5.494 | 22 | 0,94 | – | – |
+| Full-Routed | 0,50 | 1,00 | 0,90 | 21.930 | 175 | 1,00 | 0% | 0,50 (2) |
+
+- **cartFailure** (đáp án: cart). Full-Routed kiểm cart bằng trace rồi log/metric, cả hai *supports*, router dừng vì giả thuyết đã xác nhận: kết luận *cart, lỗi kết nối Redis làm cart tự lỗi* (7 lượt LLM, 16.374 token). B2 cũng đúng: *cart, lỗi kết nối Redis*.
+- **paymentUnreachable** (đáp án: checkout, vì checkout được cấu hình sai địa chỉ của payment). Full-Routed kiểm checkout (trace *supports*, log *inconclusive*) rồi frontend-proxy, hết ngân sách (11 lượt LLM, 27.485 token) và kết luận *payment, phân giải tên trả về danh sách địa chỉ rỗng*: cơ chế đúng (không tới được payment) nhưng quy cho service bị gọi thay vì service gọi, nên checkout xếp hạng 2. B2 sai theo cùng kiểu (*payment, timeout khi gọi Charge*). B1 xếp checkout hạng 1.
+
+Với n = 2, các con số trên chỉ mang tính minh hoạ, không đủ để kết luận phương pháp nào tốt hơn. Bảng đầy đủ ở `datasets/results/summary.md` và trang `/results`. Bản nháp bài báo: [docs/bai-bao-nhap.md](docs/bai-bao-nhap.md).
 
 ## Triển khai lên Kubernetes
 

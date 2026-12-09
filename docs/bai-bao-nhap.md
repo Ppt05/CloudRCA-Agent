@@ -1,12 +1,12 @@
 # CloudRCA-Agent: Phân tích nguyên nhân gốc sự cố microservice bằng tác tử LLM chỉ đọc, dẫn đường bởi đồ thị phụ thuộc và ràng buộc bằng chứng
 
-*Bản nháp theo cấu trúc bài báo khoa học (IMRaD). Các chỗ đánh dấu **[TEST]** sẽ được điền sau khi chạy tập test một lần trên cấu hình đã chốt (tag `experiment-a-freeze`).*
+*Bản nháp theo cấu trúc bài báo khoa học (IMRaD). Kết quả tập test được chạy đúng một lần trên cấu hình đã chốt (tag `experiment-a-freeze`) ngày 10/12/2026.*
 
 ---
 
 ## Tóm tắt
 
-Phân tích nguyên nhân gốc (Root Cause Analysis, RCA) trong hệ thống microservice đòi hỏi kết hợp trace, log, metric và sự kiện Kubernetes, trong khi các mô hình ngôn ngữ lớn (LLM) dễ đưa ra kết luận nghe hợp lý nhưng không có căn cứ. Bài báo đề xuất **CloudRCA-Agent**, một hệ thống RCA trong đó (i) dữ liệu sự cố được đóng băng thành snapshot đã che nhãn, mỗi quan sát có một mã bằng chứng (evidence ID); (ii) một thuật toán xếp hạng tất định trên đồ thị gọi (B1) đề xuất các service nghi vấn; (iii) một **router LLM** dùng các manh mối đồ thị (error frontier, cạnh có lỗi tăng) để chọn từng bước điều tra cho các tác tử chỉ đọc; và (iv) một **validator tất định** gỡ mọi phát biểu không có bằng chứng hợp lệ, gỡ citation metric không vượt baseline, và gỡ chuỗi lan truyền không khớp một cạnh gọi thực sự quan sát được. Hệ thống được đánh giá trên OpenTelemetry Demo chạy trên GKE với 6 sự cố được gây có kiểm soát bằng feature flag (2 ca hiệu chỉnh, 4 ca kiểm tra), so với ba baseline: đếm span lỗi (B0), xếp hạng đồ thị tất định (B1) và gọi LLM một lượt (B2). Trên tập hiệu chỉnh, Full-Routed tự kết luận đúng nguyên nhân gốc ở cả 2 ca (AC@1 = 1,00, không phải dựa vào B1), trong khi B2 sai ở cả 2 ca (AC@1 = 0,00). Trên tập kiểm tra: **[TEST]**.
+Phân tích nguyên nhân gốc (Root Cause Analysis, RCA) trong hệ thống microservice đòi hỏi kết hợp trace, log, metric và sự kiện Kubernetes, trong khi các mô hình ngôn ngữ lớn (LLM) dễ đưa ra kết luận nghe hợp lý nhưng không có căn cứ. Bài báo đề xuất **CloudRCA-Agent**, một hệ thống RCA trong đó (i) dữ liệu sự cố được đóng băng thành snapshot đã che nhãn, mỗi quan sát có một mã bằng chứng (evidence ID); (ii) một thuật toán xếp hạng tất định trên đồ thị gọi (B1) đề xuất các service nghi vấn; (iii) một **router LLM** dùng các manh mối đồ thị (error frontier, cạnh có lỗi tăng) để chọn từng bước điều tra cho các tác tử chỉ đọc; và (iv) một **validator tất định** gỡ mọi phát biểu không có bằng chứng hợp lệ, gỡ citation metric không vượt baseline, và gỡ chuỗi lan truyền không khớp một cạnh gọi thực sự quan sát được. Hệ thống được đánh giá trên OpenTelemetry Demo chạy trên GKE với 6 sự cố được gây có kiểm soát bằng feature flag (2 ca hiệu chỉnh, 4 ca kiểm tra), so với ba baseline: đếm span lỗi (B0), xếp hạng đồ thị tất định (B1) và gọi LLM một lượt (B2). Trên tập hiệu chỉnh, Full-Routed tự kết luận đúng nguyên nhân gốc ở cả 2 ca (AC@1 = 1,00, không phải dựa vào B1), trong khi B2 sai ở cả 2 ca (AC@1 = 0,00). Trên tập kiểm tra, chỉ 2/4 ca qua được bước kiểm snapshot; ở đó Full-Routed đúng 1/2 ca (AC@1 = 0,50, AC@3 = 1,00), ngang B0 và B2, thấp hơn B1 (AC@1 = 1,00). Với số ca rất nhỏ, kết quả chỉ mang tính chỉ báo.
 
 **Từ khoá:** root cause analysis, microservices, LLM agents, observability, evidence grounding, Kubernetes.
 
@@ -130,13 +130,23 @@ Lịch sử hiệu chỉnh trên dev, tính theo số ca Full-Routed tự kết 
 
 Trong 4 ca test, 2 ca bị loại ở bước kiểm snapshot vì không quan sát được tín hiệu lỗi ở service gốc theo ngưỡng định trước (`adFailure`: 2 span lỗi < 3; `productCatalogFailure`: 0 span lỗi qua 2 lần thu). Kết quả dưới đây tính trên 2 ca còn lại.
 
-**[TEST]** Bảng AC@1/AC@3/Avg@5, token, Fallback B1 và AC@1 self cho B0, B1, B2, Full-Routed trên 4 ca; root cause và cơ chế do Full-Routed kết luận ở từng ca; điểm cơ chế chấm tay.
+| Cấu hình | AC@1 | AC@3 | Avg@5 | Token TB/ca | Giây TB/ca | Citation | Fallback B1 | AC@1 self (n) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| B0 | 0,50 | 1,00 | 0,90 | 0 | 14 | – | – | – |
+| B1 | 1,00 | 1,00 | 1,00 | 0 | 14 | – | – | – |
+| B2 | 0,50 | 1,00 | 0,90 | 5.494 | 22 | 0,94 | – | – |
+| Full-Routed | 0,50 | 1,00 | 0,90 | 21.930 | 175 | 1,00 | 0% | 0,50 (2) |
+
+- **cartFailure** (đáp án: cart). Full-Routed kiểm cart bằng trace rồi log/metric, cả hai *supports*, router dừng vì giả thuyết đã xác nhận: kết luận *cart, lỗi kết nối Redis làm cart tự lỗi* (7 lượt LLM, 16.374 token). B2 cũng đúng: *cart, lỗi kết nối Redis*.
+- **paymentUnreachable** (đáp án: checkout, vì checkout được cấu hình sai địa chỉ của payment). Full-Routed kiểm checkout (trace *supports*, log *inconclusive*) rồi frontend-proxy, hết ngân sách (11 lượt LLM, 27.485 token) và kết luận *payment, phân giải tên trả về danh sách địa chỉ rỗng*: cơ chế đúng (không tới được payment) nhưng quy cho service bị gọi thay vì service gọi, nên checkout xếp hạng 2. B2 sai theo cùng kiểu (*payment, timeout khi gọi Charge*). B1 xếp checkout hạng 1.
+
+Điểm cơ chế chấm tay: chưa chấm (cần người chấm độc lập theo rubric ở runbook mục 3).
 
 ## 6. Thảo luận
 
-- **RQ1.** Trên dev, B1 đúng hạng 1 ở cả 2 ca, còn B0 thì không, vì service báo nhiều lỗi nhất là service chịu lỗi lan (checkout, email) chứ không phải service gốc. **[TEST]**
-- **RQ2.** B2 bị cuốn vào log ồn của kafka ở cả hai ca dev. Ngược lại, Full-Routed nhờ giả thuyết từ B1 và việc kiểm chứng từng service nên đi đúng hướng. Đổi lại, Full-Routed tốn khoảng 4 lần token và 5 lần thời gian so với B2. **[TEST]**
-- **RQ3.** Validator gỡ trung bình 38% phát biểu trong bản nháp của Full-Routed (chủ yếu là chuỗi lan truyền không có cạnh gọi quan sát được) và 58% ở B2. Các báo cáo cuối có Citation = 1,00. **[TEST]**
+- **RQ1.** Trên dev, B1 đúng hạng 1 ở cả 2 ca, còn B0 thì không, vì service báo nhiều lỗi nhất là service chịu lỗi lan (checkout, email) chứ không phải service gốc. Trên test, B1 đúng hạng 1 ở cả 2 ca, B0 đúng 1/2 (ở paymentUnreachable, frontend báo nhiều lỗi nhất).
+- **RQ2.** B2 bị cuốn vào log ồn của kafka ở cả hai ca dev. Ngược lại, Full-Routed nhờ giả thuyết từ B1 và việc kiểm chứng từng service nên đi đúng hướng. Đổi lại, Full-Routed tốn khoảng 4 lần token và 5 lần thời gian so với B2. Trên test, B2 và Full-Routed cùng đúng cartFailure và cùng sai paymentUnreachable theo một kiểu: quy lỗi "không gọi được payment" cho payment thay vì cho checkout, service gọi bị cấu hình sai. Lợi thế của Full-Routed so với B2 trên dev vì vậy chưa được xác nhận trên test.
+- **RQ3.** Validator gỡ trung bình 38% phát biểu trong bản nháp của Full-Routed (chủ yếu là chuỗi lan truyền không có cạnh gọi quan sát được) và 58% ở B2. Các báo cáo cuối có Citation = 1,00. Trên test, tỉ lệ gỡ là 50% ở cả B2 và Full-Routed; Citation sau kiểm là 1,00 với Full-Routed và 0,94 với B2.
 - **Vai trò của B1.** Trên các ca hiện có, B1 đã đúng hạng 1. Giá trị thêm của tác tử vì vậy nằm ở *cơ chế* và *bằng chứng* chứ không phải thứ hạng. Chỉ số AC@1 self và điểm cơ chế được tách riêng để không tính công của B1 cho tác tử.
 
 ## 7. Giới hạn
@@ -152,7 +162,7 @@ Trong 4 ca test, 2 ca bị loại ở bước kiểm snapshot vì không quan s�
 
 ## 8. Kết luận
 
-CloudRCA-Agent cho thấy có thể dùng LLM cho RCA mà vẫn giữ kỷ luật bằng chứng: tác tử chỉ đọc snapshot đóng băng, được dẫn đường bởi đồ thị gọi, và mọi phát biểu phải qua validator tất định. Trên tập dev, phương pháp tự kết luận đúng cả hai ca, trong khi LLM một lượt sai cả hai. **[TEST]** Hướng tiếp theo:
+CloudRCA-Agent cho thấy có thể dùng LLM cho RCA mà vẫn giữ kỷ luật bằng chứng: tác tử chỉ đọc snapshot đóng băng, được dẫn đường bởi đồ thị gọi, và mọi phát biểu phải qua validator tất định. Trên tập dev, phương pháp tự kết luận đúng cả hai ca, trong khi LLM một lượt sai cả hai. Trên 2 ca test hợp lệ, Full-Routed đúng 1/2, ngang B2 và thấp hơn B1; lỗi chung của cả hai cấu hình LLM là quy nhầm sự cố "không gọi được" cho service bị gọi. Hướng tiếp theo:
 
 - mở rộng số ca và số hệ thống;
 - chạy lặp nhiều lần để đo độ dao động;
