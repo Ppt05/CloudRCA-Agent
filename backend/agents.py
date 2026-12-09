@@ -571,8 +571,6 @@ class AgentState(TypedDict, total=False):
     seen: list        # Full-Routed: one-off observations already shown (dependencies, k8s context)
 
 
-LANGUAGE_RULE = ("Write every free-text value (text, mechanism, summary, gaps you add, next_steps) in Vietnamese. "
-                 "Keep evidence IDs, service names, verdict/confidence values and JSON keys exactly as given, in English. ")
 ROUTED_STEPS = 6  # Full-Routed: at most six router decisions per session
 ROUTER_PROMPT = ('Decide the next investigation step and return {"action":"trace|context|replan|synthesize",'
                  '"hypothesis_id":"H1","reason":"..."}. trace: check one hypothesis service\'s error traces and call links. '
@@ -597,8 +595,6 @@ def investigate(payload, correlation, calls, tools, event, routed=False):
            "Use only supplied evidence. Call links, missing telemetry and B1 scores do not prove causality. " \
            "Do not invent evidence IDs. State uncertainty and missing data. Return JSON only. " \
            "Be concise: at most 3 items, each under 200 characters with at most 3 evidence IDs. "
-    # One language with the UI: free text in Vietnamese; IDs, service names, enums and JSON keys stay verbatim.
-    base += LANGUAGE_RULE
 
     def ask_json(role, task, data, limit=1000):
         messages = [{"role": "system", "content": base + task},
