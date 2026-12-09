@@ -2,7 +2,7 @@
 
 **Phân tích nguyên nhân gốc (RCA) cho sự cố microservice trên Kubernetes. Đồ thị phụ thuộc dẫn đường cho các agent LLM chỉ đọc, và mọi kết luận phải có bằng chứng kiểm chứng được.**
 
-Hệ thống chụp trace, log, metric và Kubernetes events trong một cửa sổ sự cố thành snapshot đóng băng đã che nhãn. Từ snapshot, nó xếp hạng service nghi vấn bằng thuật toán tất định (B1). Sau đó một **router LLM** dùng đồ thị gọi làm manh mối để điều phối agent trace và agent logs/context. Cuối cùng, một **validator tất định** gỡ mọi phát biểu không có bằng chứng hợp lệ. Môi trường thử là OpenTelemetry Demo trên GKE; lỗi được gây có kiểm soát bằng feature flag của flagd.
+Hệ thống chụp trace, log, metric và Kubernetes events trong một cửa sổ sự cố thành snapshot đóng băng đã che nhãn. Từ snapshot, nó xếp hạng service nghi vấn bằng một heuristic tất định trên đồ thị gọi (B1; tổng hợp các tín hiệu đã dùng trong các nghiên cứu trước như TraceRCA, MicroHECL, MicroRank và mẫu log Drain, không phải thuật toán mới). Sau đó một **router LLM** dùng đồ thị gọi làm manh mối để điều phối agent trace và agent logs/context. Cuối cùng, một **validator tất định** gỡ mọi phát biểu không có bằng chứng hợp lệ. Môi trường thử là OpenTelemetry Demo trên GKE; lỗi được gây có kiểm soát bằng feature flag của flagd.
 
 ![Luồng hoạt động của CloudRCA-Agent](docs/assets/architecture.png)
 
@@ -107,7 +107,14 @@ Các chỉ số:
 - **cartFailure** (đáp án: cart). Full-Routed kiểm cart bằng trace rồi log/metric, cả hai *supports*, router dừng vì giả thuyết đã xác nhận: kết luận *cart, lỗi kết nối Redis làm cart tự lỗi* (7 lượt LLM, 16.374 token). B2 cũng đúng: *cart, lỗi kết nối Redis*.
 - **paymentUnreachable** (đáp án: checkout, vì checkout được cấu hình sai địa chỉ của payment). Full-Routed kiểm checkout (trace *supports*, log *inconclusive*) rồi frontend-proxy, hết ngân sách (11 lượt LLM, 27.485 token) và kết luận *payment, phân giải tên trả về danh sách địa chỉ rỗng*: cơ chế đúng (không tới được payment) nhưng quy cho service bị gọi thay vì service gọi, nên checkout xếp hạng 2. B2 sai theo cùng kiểu (*payment, timeout khi gọi Charge*). B1 xếp checkout hạng 1.
 
-Với n = 2, các con số trên chỉ mang tính minh hoạ, không đủ để kết luận phương pháp nào tốt hơn. Bảng đầy đủ ở `datasets/results/summary.md` và trang `/results`. Bản nháp bài báo: [docs/bai-bao-nhap.md](docs/bai-bao-nhap.md).
+### Đọc kết quả thế nào
+
+- **RQ1 (B1 có tốt hơn B0 không): có.** B1 đúng hạng 1 ở cả 4 ca hợp lệ, B0 đúng 1/4. Service báo nhiều lỗi nhất thường chỉ chịu lỗi lan.
+- **RQ2 (Full-Routed có tốt hơn B2 không): không, trên dữ liệu hiện có.** Trên test hai cấu hình ngang nhau (AC@1 = 0,50), và Full-Routed không tốt hơn B1 (1,00). Với n = 2, không đủ để nói Full-Routed kém hơn; chỉ có thể nói nó không tốt hơn.
+- **RQ3 (báo cáo có bám bằng chứng không): có, nhờ validator.** Validator gỡ 38–50% phát biểu trong bản nháp; báo cáo cuối của Full-Routed có Citation = 1,00 ở cả dev và test (B2: 0,94 trên test).
+- **Bài học:** B1 tìm *ở đâu*; agent giải thích *vì sao* với bằng chứng kiểm chứng được. Ở paymentUnreachable, việc để LLM ghi đè thứ hạng của B1 đã làm kết quả tệ đi (phân tích sau thực nghiệm, xem mục 6.2 bản nháp bài báo). Ý tưởng "giữ service gốc theo B1 trừ khi có bằng chứng bác bỏ" chỉ là hướng phát triển, chưa được thử.
+
+Với n = 2, các con số trên chỉ mang tính chỉ báo. Bảng đầy đủ ở `datasets/results/summary.md` và trang `/results`. Bản nháp bài báo: [docs/bai-bao-nhap.md](docs/bai-bao-nhap.md).
 
 ## Triển khai lên Kubernetes
 
@@ -141,7 +148,7 @@ tests/       unittest + fixture tổng hợp
 
 ## Giới hạn đã biết
 
-- **Quy mô nhỏ.** Chỉ 6 ca trên một hệ thống (OpenTelemetry Demo), mỗi ca chạy 1 lần. Kết quả chỉ mang tính chỉ báo và không có kiểm định thống kê.
+- **Quy mô nhỏ.** Chỉ 4 ca hợp lệ (2 dev, 2 test) trên một hệ thống (OpenTelemetry Demo), mỗi ca chạy 1 lần; tập test bổ sung (test2: emailMemoryLeak, productCatalogLockContention) đang thu, recommendationCacheFailure bị loại ở bước thử nhanh. Kết quả chỉ mang tính chỉ báo và không có kiểm định thống kê.
 - **Hai ca dev không độc lập.** Sau lần chạy dev đầu, Full-Routed được chỉnh **2 vòng** trên dev rồi mới chốt:
   - vòng 1: giả thuyết nói về lỗi của chính một service;
   - vòng 2: chỉ được bác bỏ bằng dữ liệu kiểm được đúng cơ chế, và tự điền danh sách rỗng còn thiếu trong báo cáo.
