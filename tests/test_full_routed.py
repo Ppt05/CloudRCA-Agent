@@ -141,6 +141,19 @@ class RoutedStopAndLeadsTests(unittest.TestCase):
         self.assertIn("leads, not proof", prompt)
 
 
+class NoLabelsInAgentInputTests(unittest.TestCase):
+    setUp, run_with = RoutedTests.setUp, RoutedTests.run_with
+
+    def test_case_labels_never_reach_prompts_or_inputs(self):
+        from eval.cases import CASES
+        labels = set(CASES) | {spec.mechanism for spec in CASES.values()} | {"feature_flag"}
+        _, seen, _ = self.run_with([{"action": "trace", "hypothesis_id": "H1"}, {"action": "context", "hypothesis_id": "H1"},
+                                    {"action": "synthesize"}])
+        text = json.dumps([[role, body, prompt] for role, body, prompt in seen])
+        for label in labels:
+            self.assertNotIn(label, text)
+
+
 class EvalConfigTests(unittest.TestCase):
     def test_full_routed_is_the_main_method_and_in_the_default_run(self):
         import inspect

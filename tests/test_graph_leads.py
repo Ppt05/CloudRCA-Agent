@@ -91,10 +91,11 @@ class GraphLeadTests(unittest.TestCase):
 
 
 class MethodFieldTests(unittest.TestCase):
-    def test_default_is_fixed_full_and_routed_is_accepted(self):
+    def test_default_is_full_routed_and_old_full_is_still_accepted_for_replays(self):
         body = demo_request().model_dump(mode="json", by_alias=True)
-        self.assertEqual(SnapshotAnalysisInput.model_validate(body).method, "full")
-        self.assertEqual(SnapshotAnalysisInput.model_validate({**body, "method": "full_routed"}).method, "full_routed")
+        body.pop("method", None)
+        self.assertEqual(SnapshotAnalysisInput.model_validate(body).method, "full_routed")
+        self.assertEqual(SnapshotAnalysisInput.model_validate({**body, "method": "full"}).method, "full")
         with self.assertRaises(ValueError):
             SnapshotAnalysisInput.model_validate({**body, "method": "react"})
         live = LiveAnalysisInput.model_validate({"source": "gke_live", "window": [1_000_000, 2_000_000],

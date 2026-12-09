@@ -90,10 +90,10 @@ $env:CLOUDRCA_LLM_PROFILE = "single_groq"
 - Một phiên eval có trần 900 giây; muốn đổi thì đặt `CLOUDRCA_SESSION_SECONDS`. App vẫn giữ trần 300 giây.
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m eval.run --split dev --runs 3     # 5 cấu hình; B2/Full/Full-Routed chạy 3 lần
+.\.venv\Scripts\python.exe -B -m eval.run --split dev --runs 3     # 4 cấu hình; B2/Full-Routed chạy 3 lần
 ```
 
-Mặc định chạy đủ 5 cấu hình: B0, B1, B2, Full và **Full-Routed (phương pháp chính)**. `--runs N` (1–5) cho các cấu hình có LLM chạy N lần trên cùng snapshot đã đóng băng, để đo độ dao động giữa các lần gọi LLM; không cần bật cluster. B0/B1 tất định nên chỉ chạy 1 lần. Bảng ghi AC@1/AC@3/Avg@5 dạng trung bình ± độ lệch chuẩn giữa các lần chạy, cột *Lần* là số lần chạy. Lần 1 lưu ở `datasets/runs/<ca>/<cấu hình>-calls.json`, các lần sau ở `<cấu hình>-run<N>-calls.json`. Tốn quota gấp N lần: với 2 ca dev và `--runs 3` là khoảng 18 phiên LLM.
+Mặc định chạy đủ 4 cấu hình: baseline B0, B1, B2 và **Full-Routed (phương pháp của đề tài)**. `--runs N` (1–5) cho các cấu hình có LLM chạy N lần trên cùng snapshot đã đóng băng, để đo độ dao động giữa các lần gọi LLM; không cần bật cluster. B0/B1 tất định nên chỉ chạy 1 lần. Bảng ghi AC@1/AC@3/Avg@5 dạng trung bình ± độ lệch chuẩn giữa các lần chạy, cột *Lần* là số lần chạy. Lần 1 lưu ở `datasets/runs/<ca>/<cấu hình>-calls.json`, các lần sau ở `<cấu hình>-run<N>-calls.json`. Tốn quota gấp N lần: với 2 ca dev, `--runs 1` là 4 phiên LLM (2 B2 + 2 Full-Routed), `--runs 3` là 12 phiên. Rẻ nhất: `--configs B0,B1,Full-Routed` chỉ tốn 1 phiên LLM mỗi ca.
 
 Trong lúc chạy dev, chỉ sửa code hoặc prompt; ngưỡng và trọng số B1 giữ nguyên. Sửa xong thì chạy lại dev. Sau đó khóa cấu hình:
 
@@ -104,14 +104,14 @@ git add -A; git commit -m "freeze: experiment A configuration"; git tag experime
 Ghi lại commit hash. Từ đây không sửa `shared/`, `backend/agents.py`, `backend/llm.py`, `eval/b2.py`, `eval/cases.py`.
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m eval.run --split test --runs 3    # cùng 5 cấu hình và cùng số lần chạy như dev
+.\.venv\Scripts\python.exe -B -m eval.run --split test --runs 3    # cùng 4 cấu hình và cùng số lần chạy như dev
 ```
 
 Tập test phải chạy cùng cấu hình và cùng `--runs` đã dùng lúc khóa, gồm cả Full-Routed. Chọn phương pháp chính sau khi xem kết quả test là không hợp lệ.
 
-## 3. Chấm điểm cơ chế (B2, Full và Full-Routed)
+## 3. Chấm điểm cơ chế (B2 và Full-Routed)
 
-Nhãn cơ chế chỉ nằm phía eval (`eval/cases.py`, trường `mechanism`), không có trong công cụ hay prompt của agent. Người chấm đọc `datasets/runs/<ca>/<B2|Full>-report.json`, tra từng evidence ID được trích trong snapshot, rồi chấm theo rubric:
+Nhãn cơ chế chỉ nằm phía eval (`eval/cases.py`, trường `mechanism`), không có trong công cụ hay prompt của agent. Người chấm đọc `datasets/runs/<ca>/<B2|Full-Routed>-report.json`, tra từng evidence ID được trích trong snapshot, rồi chấm theo rubric:
 
 - **2 — đúng:** `root_cause.service` đúng service gốc **và** `mechanism`/`text` nêu đúng loại cơ chế của nhãn (ví dụ: request bị lỗi/bị từ chối/không kết nối được, khác với chậm hoặc bão hòa CPU/bộ nhớ) **và** ít nhất một evidence ID trích cho root_cause thật sự thể hiện cơ chế đó (span lỗi với thông điệp lỗi, log lỗi, metric tài nguyên tăng ở W so với B).
 - **1 — đúng một phần:** đúng service nhưng cơ chế mơ hồ/sai một nửa, hoặc evidence trích cho root_cause không thể hiện cơ chế; hoặc root_cause sai/null nhưng cơ chế đúng được nêu ở `alternatives`/`summary` kèm evidence đúng.
@@ -119,10 +119,10 @@ Nhãn cơ chế chỉ nằm phía eval (`eval/cases.py`, trường `mechanism`),
 
 Evidence ID hợp lệ chưa đủ: phải kiểm tra nội dung bằng chứng hỗ trợ đúng điều được khẳng định. Ghi người chấm, ngày và một dòng lý do cho mỗi điểm vào `datasets/results/manual_scores.json` và nhật ký chấm của bạn.
 
-Ghi điểm vào `datasets/results/manual_scores.json` (số đứng riêng = chỉ chấm Full, như file cũ):
+Ghi điểm vào `datasets/results/manual_scores.json` (file cũ có số đứng riêng là điểm của pipeline Full cũ, không còn được tính):
 
 ```json
-{"paymentFailure": {"B2": 2, "Full": 1}, "adHighCpu": {"B2": 0, "Full": 1}}
+{"paymentFailure": {"B2": 2, "Full-Routed": 2}, "adHighCpu": {"B2": 0, "Full-Routed": 1}}
 ```
 
 Khi chạy với `--runs N`, chấm báo cáo của lần chạy 1 (`<cấu hình>-report.json`); điểm đó áp cho cả nhóm.
@@ -137,7 +137,7 @@ Kết quả nằm trong `datasets/results/results.json`, `results.csv` và `summ
 
 ## 4. Độ đo chất lượng báo cáo (chốt trước khi chạy test)
 
-Tính tự động cho B2 và Full, không gọi LLM; B0/B1 để trống. `--rescore` tính lại từ `datasets/runs/<ca>/`.
+Tính tự động cho B2 và Full-Routed, không gọi LLM; B0/B1 để trống. `--rescore` tính lại từ `datasets/runs/<ca>/`.
 
 | Cột | Định nghĩa |
 |---|---|
@@ -147,11 +147,13 @@ Tính tự động cho B2 và Full, không gọi LLM; B0/B1 để trống. `--re
 | Propagation | Tỉ lệ claim propagation của bản nháp đầu đi theo một cạnh gọi có thật và trích ít nhất 1 span lỗi trong W |
 | AC@1/1K tok | AC@1 của nhóm chia cho (token trung bình / 1000); chỉ mang tính chỉ báo với 6 ca |
 
-## 5. Full-Routed (phương pháp chính) và Full (ablation)
+## 5. Full-Routed
 
-Full-Routed là phương pháp chính của đề tài. Full là ablation: cùng snapshot, model (`single_groq`), tool, ngân sách và `validate_report`, chỉ khác cách điều phối (thứ tự cố định, không có router). Sau bước lập giả thuyết, một lượt LLM `router` chọn bước tiếp theo: `trace` hoặc `context` trên một giả thuyết, `replan` (tối đa 1 lần) hoặc `synthesize`. Tối đa 6 quyết định; hết ngân sách thì tự chuyển sang tổng hợp. Lựa chọn không hợp lệ hoặc lặp lại thì lấy bước chưa chạy kế tiếp (ghi `router_fallback` vào gaps). Các quyết định nằm ở `budget.router_decisions` trong report. Khi đã có giả thuyết được xác nhận (≥ 2 bằng chứng, ≥ 2 loại nguồn, 1 trong W, không bị bác bỏ), code dừng và tổng hợp ngay, không hỏi router (`router_stopped_confirmed`). Router nhận thêm `error_frontier` và tối đa 3 cạnh có lỗi tăng (`growing_links`) làm gợi ý. Mỗi bước trace gọi `get_neighbors(service)`: các cạnh gọi vào (upstream) và gọi ra (downstream) của service đang xét, kèm số call, số lỗi ở W/B và evidence ID, cạnh có lỗi tăng xếp trước. Bảng kết quả có cột Fallback B1 (tỉ lệ ca Full/Full-Routed không tự kết luận) và AC@1 self (n) (AC@1 trên các ca tự kết luận).
+Full-Routed là phương pháp của đề tài; so sánh với baseline B0, B1 (không LLM) và B2 (một lượt LLM), cùng snapshot và model (`single_groq`). Sau bước lập giả thuyết, một lượt LLM `router` chọn bước tiếp theo: `trace` hoặc `context` trên một giả thuyết, `replan` (tối đa 1 lần) hoặc `synthesize`. Tối đa 6 quyết định; hết ngân sách thì tự chuyển sang tổng hợp. Lựa chọn không hợp lệ hoặc lặp lại thì lấy bước chưa chạy kế tiếp (ghi `router_fallback` vào gaps). Các quyết định nằm ở `budget.router_decisions` trong report. Khi đã có giả thuyết được xác nhận (≥ 2 bằng chứng, ≥ 2 loại nguồn, 1 trong W, không bị bác bỏ), code dừng và tổng hợp ngay, không hỏi router (`router_stopped_confirmed`). Router nhận thêm `error_frontier` và tối đa 3 cạnh có lỗi tăng (`growing_links`) làm gợi ý. Mỗi bước trace gọi `get_neighbors(service)`: các cạnh gọi vào (upstream) và gọi ra (downstream) của service đang xét, kèm số call, số lỗi ở W/B và evidence ID, cạnh có lỗi tăng xếp trước. Bảng kết quả có cột Fallback B1 (tỉ lệ ca Full-Routed không tự kết luận) và AC@1 self (n) (AC@1 trên các ca tự kết luận).
 
-Cả hai nằm trong lệnh chạy mặc định (lời gọi lưu ở `datasets/runs/<ca>/Full-Routed-*.json` và `Full-*.json`). So sánh Full-Routed với Full cho biết router đóng góp bao nhiêu. Không có biến thể bỏ manh mối đồ thị, nên luận văn không tách riêng được đóng góp của đồ thị; ghi điều này vào mục giới hạn.
+Lời gọi lưu ở `datasets/runs/<ca>/Full-Routed-*.json`.
+
+**Giới hạn (ghi vào luận văn):** không chạy thực nghiệm cắt bớt thành phần (thứ tự cố định thay router, bỏ manh mối đồ thị, bỏ validator) vì quota LLM có hạn, nên chưa tách riêng được đóng góp của router, đồ thị và validator. Cột *Removed* cho biết validator đã gỡ bao nhiêu phát biểu không có căn cứ khỏi bản nháp của Full-Routed.
 
 
 ## Ghi chú

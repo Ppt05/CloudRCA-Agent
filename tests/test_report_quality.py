@@ -48,12 +48,12 @@ class SummaryAndRescoreTests(unittest.TestCase):
         base = {"case": "a", "split": "dev", "difficulty": "easy", "ranking": ["x"], "truth": "x", "hit_rank": 1,
                 "citation_validity": 1.0, "seconds": 1.0, "partial": False}
         rows = [{**base, "config": "B1", "total_tokens": 0},
-                {**base, "config": "Full", "total_tokens": 20_000, "claims_removed_rate": 0.25,
+                {**base, "config": "Full-Routed", "total_tokens": 20_000, "claims_removed_rate": 0.25,
                  "root_source_types": 2, "propagation_validity": 1.0}]
         items = {item["config"]: item for item in summarize(rows, {})["by_config_split"]}
-        self.assertEqual(items["Full"]["AC@1_per_1k_tokens"], 0.05)
+        self.assertEqual(items["Full-Routed"]["AC@1_per_1k_tokens"], 0.05)
         self.assertIsNone(items["B1"]["AC@1_per_1k_tokens"])
-        self.assertEqual(items["Full"]["claims_removed_rate"], 0.25)
+        self.assertEqual(items["Full-Routed"]["claims_removed_rate"], 0.25)
         text = _markdown({**summarize(rows, {}), "warnings": []})
         self.assertIn("AC@1/1K tok", text)
         self.assertIn("| 0.25 | 2 | 1.00 | 0.05 |", text)
@@ -67,10 +67,10 @@ class SummaryAndRescoreTests(unittest.TestCase):
             runs = root / "runs" / "paymentFailure"
             runs.mkdir(parents=True)
             saved = {**draft([]), "summary": {"text": "s", "evidence_ids": ["ev:missing"]}}
-            (runs / "Full-calls.json").write_text(json.dumps(
+            (runs / "Full-Routed-calls.json").write_text(json.dumps(
                 [{"role": "synthesizer", "message": {"content": json.dumps(saved)}}]), encoding="utf-8")
-            (runs / "Full-report.json").write_text(json.dumps(draft([])), encoding="utf-8")
-            rows = [{"case": "paymentFailure", "config": "Full", "citation_validity": None},
+            (runs / "Full-Routed-report.json").write_text(json.dumps(draft([])), encoding="utf-8")
+            rows = [{"case": "paymentFailure", "config": "Full-Routed", "citation_validity": None},
                     {"case": "paymentFailure", "config": "B1", "citation_validity": None}]
             out = rescore(rows, root=root)
         self.assertEqual(out[0]["citation_validity"], 0.0)
@@ -88,13 +88,13 @@ class SelfVersusFallbackTests(unittest.TestCase):
         from eval.run import _markdown, summarize
         base = {"split": "dev", "difficulty": "easy", "truth": "x", "hit_rank": 1, "citation_validity": None,
                 "total_tokens": 1000, "seconds": 1.0, "partial": False}
-        rows = [{**base, "case": "a", "config": "Full", "ranking": ["x"], "full_fallback": False},
-                {**base, "case": "b", "config": "Full", "ranking": ["x"], "full_fallback": True},
-                {**base, "case": "c", "config": "Full", "ranking": ["y"], "full_fallback": False},
+        rows = [{**base, "case": "a", "config": "Full-Routed", "ranking": ["x"], "full_fallback": False},
+                {**base, "case": "b", "config": "Full-Routed", "ranking": ["x"], "full_fallback": True},
+                {**base, "case": "c", "config": "Full-Routed", "ranking": ["y"], "full_fallback": False},
                 {**base, "case": "a", "config": "B1", "ranking": ["x"], "full_fallback": False}]
         items = {item["config"]: item for item in summarize(rows, {})["by_config_split"]}
-        self.assertAlmostEqual(items["Full"]["fallback_rate"], 1 / 3, places=3)
-        self.assertEqual((items["Full"]["AC@1_self"], items["Full"]["n_self"]), (0.5, 2))
+        self.assertAlmostEqual(items["Full-Routed"]["fallback_rate"], 1 / 3, places=3)
+        self.assertEqual((items["Full-Routed"]["AC@1_self"], items["Full-Routed"]["n_self"]), (0.5, 2))
         self.assertIsNone(items["B1"]["AC@1_self"])
         text = _markdown({**summarize(rows, {}), "warnings": []})
         self.assertIn("| 0.33 | 0.50 (2) |", text)

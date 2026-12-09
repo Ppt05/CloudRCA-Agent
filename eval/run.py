@@ -1,11 +1,11 @@
-"""Run B0/B1/B2/Full/Full-Routed on frozen case snapshots and write datasets/results/.
+"""Run B0/B1/B2 and Full-Routed (the method) on frozen case snapshots and write datasets/results/.
 
-    .\\.venv\\Scripts\\python.exe -B -m eval.run --split dev                 # all 5 configs, 1 run each
+    .\\.venv\\Scripts\\python.exe -B -m eval.run --split dev                 # all 4 configs, 1 run each
     .\\.venv\\Scripts\\python.exe -B -m eval.run --split dev --runs 3        # LLM configs 3 times: mean ± SD
     .\\.venv\\Scripts\\python.exe -B -m eval.run --summarize-only
     .\\.venv\\Scripts\\python.exe -B -m eval.run --rescore    # report-quality columns from saved runs, no LLM
 
-No PostgreSQL. LLM calls for B2/Full are saved under datasets/runs/<case>/.
+No PostgreSQL. LLM calls for B2/Full-Routed are saved under datasets/runs/<case>/.
 The truth (root service) comes from eval.cases and is only used for scoring.
 """
 
@@ -26,9 +26,10 @@ from eval.metrics import (ac_at_k, accuracy_per_1k_tokens, avg_at_k, citation_va
                           hit_rank, propagation_validity, rank_full, root_source_types)
 
 ROOT = Path(__file__).parents[1] / "datasets"
-CONFIGS = ("B0", "B1", "B2", "Full", "Full-Routed")
-# Full-Routed (main method): an LLM router picks each step. Full: the same agents in a fixed order.
-AGENT_CONFIGS = {"Full", "Full-Routed"}
+CONFIGS = ("B0", "B1", "B2", "Full-Routed")
+# Full-Routed is the method: an LLM router picks each step. Baselines: B0, B1 (no LLM) and B2 (one LLM call).
+# No ablation configs (fixed order, no graph leads, no validator) because of the LLM quota; see the runbook.
+AGENT_CONFIGS = {"Full-Routed"}
 EVAL_SESSION_SECONDS = 900
 
 
@@ -65,7 +66,7 @@ def _run_suffix(run: int) -> str:
 
 
 def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT, runs: int = 1) -> dict:
-    """B0/B1 are deterministic and run once; B2/Full/Full-Routed run `runs` times on the same frozen snapshot
+    """B0/B1 are deterministic and run once; B2/Full-Routed run `runs` times on the same frozen snapshot
     (rows carry run=1..N) to measure how much the LLM's answer varies between calls."""
     spec = CASES[case]
     folder = root / "snapshots" / case
@@ -119,7 +120,7 @@ def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT, runs
             budget, calls = _llm(settings, log)
             tools = SnapshotTools(correlation, payload, budget, nullcontext, lambda *args: None)
             started = time.monotonic()
-            report = investigate(payload, correlation, calls, tools, lambda *args: None, routed=config == "Full-Routed")
+            report = investigate(payload, correlation, calls, tools, lambda *args: None, routed=True)
             ranking, fallback = rank_full(report, correlation["b1"]["ranking"])
             draft = _first_draft(log, "synthesizer")
             row(config, ranking, seconds=b1_seconds + time.monotonic() - started, calls=log,
@@ -144,7 +145,7 @@ def report_quality(draft, report, correlation) -> dict:
 
 
 def rescore(rows: list[dict], root: Path = ROOT) -> list[dict]:
-    """Recompute citation and report-quality columns for saved B2/Full runs (datasets/runs/<case>/) without
+    """Recompute citation and report-quality columns for saved B2/Full-Routed runs (datasets/runs/<case>/) without
     calling the LLM. Rows whose case has no snapshot or no saved run are kept as they are."""
     cache, out = {}, []
     for r in rows:
@@ -199,7 +200,7 @@ def _aggregate(rows: list[dict], manual_scores: dict) -> dict:
             "claims_removed_rate": average("claims_removed_rate"), "root_source_types": average("root_source_types"),
             "propagation_validity": average("propagation_validity"),
             "AC@1_per_1k_tokens": None if per_1k is None else round(per_1k, 4),
-            # Full / Full-Routed: rows whose ranking came from their own root cause vs. B1's order (root null).
+            # Full-Routed: rows whose ranking came from its own root cause vs. B1's order (root null).
             **_self_vs_fallback(rows), **_run_spread(rows)}
 
 
@@ -323,10 +324,10 @@ def merge_rows(old: list[dict], new: list[dict], *, ran: set[str], skipped: set[
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--split", choices=("dev", "test", "all"), default="all")
-    # Default = every config: Full-Routed is the main method, Full the fixed-order ablation.
+    # Default = every config: B0, B1, B2 and Full-Routed (the method).
     parser.add_argument("--configs", default=",".join(CONFIGS))
     parser.add_argument("--runs", type=int, default=1, choices=range(1, 6), metavar="1-5",
-                        help="repeat B2/Full/Full-Routed this many times on the same snapshot (B0/B1 run once)")
+                        help="repeat B2/Full-Routed this many times on the same snapshot (B0/B1 run once)")
     parser.add_argument("--summarize-only", action="store_true", help="recompute summary (e.g. after manual scores)")
     parser.add_argument("--mark-stale", metavar="CONFIGS", default="",
                         help="mark saved rows of these configs as stale (listed, not aggregated) until they are re-run")

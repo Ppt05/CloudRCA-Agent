@@ -96,7 +96,6 @@ export default function Desk() {
   const [service, setService] = useState('');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [mode, setMode] = useState('record');
-  const [method, setMethod] = useState('full_routed');
   const [source, setSource] = useState<'snapshot' | 'gke_live' | 'case'>('snapshot');
   const [cases, setCases] = useState<ExperimentCase[]>([]);
   const [caseName, setCaseName] = useState('');
@@ -235,7 +234,7 @@ export default function Desk() {
   function PathView({ path }: { path: InvestigationPath }) {
     const hypothesis = (id?: string, service?: string) => service ?? path.hypotheses.find(item => item.hypothesis_id === id)?.service;
     return <section className="panel path" aria-label="Đường điều tra">
-      <div className="section-top"><h2>Đường điều tra</h2><span className="tag">{path.method === 'full_routed' ? 'Full-Routed' : 'Full'}</span></div>
+      <div className="section-top"><h2>Đường điều tra</h2><span className="tag">{path.method === 'full_routed' ? 'Full-Routed' : 'Full (phiên cũ)'}</span></div>
       <p className="hint"><Icon name="info" size={14} />Các bước agent đã chọn và kết quả từng bước. Manh mối từ đồ thị chỉ để chọn chỗ điều tra, không phải bằng chứng nguyên nhân.</p>
       {path.hypotheses.length > 0 && <><h3>Giả thuyết</h3><ul className="plain">{path.hypotheses.map(item => <li key={item.hypothesis_id}><code>{item.hypothesis_id}</code> <b>{item.service}</b> · {item.mechanism}</li>)}</ul></>}
       {(path.error_frontier.length > 0 || path.growing_links.length > 0) && <><h3>Manh mối từ đồ thị</h3><ul className="plain">
@@ -250,7 +249,7 @@ export default function Desk() {
           {step.forced && <span className="muted small">{path.stop_reason ? STOP_LABEL[path.stop_reason] ?? path.stop_reason : 'buộc dừng'}</span>}</div>
         {step.findings?.map((finding, j) => <div key={j} className="step-finding"><span className={'verdict ' + (finding.verdict ?? '')}>{VERDICT_LABEL[finding.verdict ?? ''] ?? finding.verdict ?? '—'}</span>{finding.text}<EvidenceButtons ids={finding.evidence_ids ?? []} /></div>)}
         {step.findings && !step.findings.length && <p className="muted small">Agent không đưa ra kết luận.</p>}
-      </li>)}</ol></> : <p className="muted small">Phương pháp Full chạy theo thứ tự cố định: trace rồi logs/metric, có thể lập lại giả thuyết một lần.</p>}
+      </li>)}</ol></> : <p className="muted small">Phiên cũ chạy theo thứ tự cố định (trace rồi logs/metric), không có bước router.</p>}
     </section>;
   }
 
@@ -422,7 +421,7 @@ export default function Desk() {
             <summary><b>Tiến trình và chi tiết phiên</b>{running && <span className="pulse" role="status"> · đang xử lý, tự cập nhật mỗi 2 giây</span>}</summary>
             <section className="kpis" aria-label="Tóm tắt phiên">
               <div><span>Chế độ</span><strong className="mode-badge">{active.mode === 'replay' ? 'Phát lại · không gọi API LLM mới' : MODE_LABEL[active.mode] ?? active.mode}</strong></div>
-              <div><span>Phương pháp</span><strong>{report?.method === 'full_routed' ? 'Full-Routed' : report ? 'Full' : '—'}</strong></div>
+              <div><span>Phương pháp</span><strong>{report?.method === 'full_routed' ? 'Full-Routed' : report ? 'Full (phiên cũ)' : '—'}</strong></div>
               <div><span>Nguồn dữ liệu</span><strong className="mono">{correlation?.data_origin ?? '—'}</strong></div>
               <div><span>Điểm B1 cao nhất</span><strong>{top ? <>{top.service} <em className="mono">{fmt(top.value!)}</em></> : '—'}</strong></div>
               <div><span>Ngân sách đã dùng</span><strong>{report ? `${report.budget.llm_calls} LLM · ${report.budget.tool_calls} tool · ${report.usage?.total_tokens ?? '?'} token` : '—'}</strong></div>
@@ -451,11 +450,11 @@ export default function Desk() {
               : <><label>Bắt đầu sự cố (giờ VN)<input type="datetime-local" value={liveStart} onChange={e => setLiveStart(e.target.value)} required /></label>
                 <label>Kết thúc (W tối đa 2 giờ)<input type="datetime-local" value={liveEnd} onChange={e => setLiveEnd(e.target.value)} required /></label></>}
             <label>Chế độ<select value={mode} onChange={e => setMode(e.target.value)}><option value="record">LLM thật + record</option><option value="replay">Replay cassette đã ghi</option><option value="snapshot">Chỉ B1 · không LLM</option></select></label>
-            {mode === 'record' && <label>Phương pháp<select value={method} onChange={e => setMethod(e.target.value)}><option value="full_routed">Full-Routed · router tự chọn bước</option><option value="full">Full · thứ tự cố định</option></select></label>}
+            
             {mode === 'replay' && <label>Investigation đã record<input className="mono" value={replayOf} onChange={e => setReplayOf(e.target.value)} placeholder="UUID của phiên record" required /></label>}
             <button className="primary" disabled={!canStart} onClick={() => run(async () => {
               const body = source === 'gke_live' ? { source: 'gke_live', ...liveWindows(liveStart, liveEnd) } : source === 'case' ? { source: 'experiment_case', case: caseName } : snapshot;
-              const job = await api(`/incidents/${incident.id}/investigations`, { ...body, mode, method, replay_of: mode === 'replay' ? replayOf : null });
+              const job = await api(`/incidents/${incident.id}/investigations`, { ...body, mode, method: 'full_routed', replay_of: mode === 'replay' ? replayOf : null });
               selectJob({ ...job, mode }); setInvestigations([{ ...job, mode }, ...investigations]); setConfigOpen(false);
             })}><Icon name="play" size={14} />Bắt đầu điều tra</button>
           </div>
