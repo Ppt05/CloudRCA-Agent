@@ -812,7 +812,9 @@ class SynthesisRuleTests(unittest.TestCase):
         self.correlation = analyze_input(self.payload)
         ev = self.correlation['evidence']
         self.log = next(k for k, v in ev.items() if v['source'] == 'normalized_log_snapshot' and v.get('scope') == 'W' and v['service'] == 'payment')
-        self.metric = next(k for k, v in ev.items() if v['source'] == 'metric_sample' and v.get('scope') == 'W' and v['service'] == 'payment')
+        # Second source type: payment's W error span (payment's W metrics are not above baseline, so they no longer count).
+        self.metric = next(k for k, v in ev.items() if v['source'] == 'jaeger_snapshot' and v.get('scope') == 'W'
+                           and v['service'] == 'payment' and v.get('error_marked'))
         self.log2 = [k for k, v in ev.items() if v['source'] == 'normalized_log_snapshot' and v.get('scope') == 'W' and v['service'] == 'payment'][1]
 
     def run_graph(self, coordinator, trace, logs, synth, repair=None):

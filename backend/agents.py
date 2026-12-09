@@ -422,11 +422,40 @@ def _in_window(eid, registry):
     return record.get("scope") == "W"
 
 
+def _baseline_peaks(registry):
+    """Highest baseline (B) value per metric query: the reference a W sample must exceed to count as abnormal."""
+    peaks = {}
+    for record in registry.values():
+        if record.get("source") == "metric_sample" and record.get("scope") == "B" and record.get("value") is not None:
+            key = record.get("query_key")
+            peaks[key] = max(peaks.get(key, record["value"]), record["value"])
+    return peaks
+
+
+def _metric_not_elevated(eid, registry, peaks):
+    """A W metric sample no higher than every baseline sample of the same query shows nothing abnormal,
+    so it cannot support an incident claim. Without baseline samples the direction is unknown: kept."""
+    record = registry.get(eid, {})
+    if record.get("source") != "metric_sample" or record.get("scope") != "W" or record.get("value") is None:
+        return False
+    peak = peaks.get(record.get("query_key"))
+    return peak is not None and record["value"] <= peak
+
+
 def validate_report(value, registry, services, edges=None):
     """Return (report, problems). Problems are citation/schema faults worth one repair;
     confidence warnings go to gaps only, since a repair cannot create new evidence."""
     report = RcaReport.model_validate(value).model_dump()
     problems, warnings = [], []
+    # Metric direction: drop W metric citations that are not above the baseline peak (the ID exists, but the
+    # number does not support "something was abnormal"). Only the citation goes; the claim is then re-checked.
+    peaks = _baseline_peaks(registry)
+    for claim in [report["summary"], report["root_cause"], *report["propagation"], *report["alternatives"]]:
+        if claim:
+            flat = [eid for eid in claim["evidence_ids"] if _metric_not_elevated(eid, registry, peaks)]
+            if flat:
+                claim["evidence_ids"] = [eid for eid in claim["evidence_ids"] if eid not in flat]
+                warnings.append("metric citation removed (not above baseline): " + ", ".join(flat))
 
     def valid(claim, required=False):
         ids = claim["evidence_ids"]
@@ -452,8 +481,10 @@ def validate_report(value, registry, services, edges=None):
         if len(kept) != len(report[section]):
             problems.append(section + " claims removed: invalid citations")
         report[section] = kept
+    core_problems = list(problems)  # fabricated/out-of-scope citations: these make a report partial
     if edges is not None:
         # Propagation must follow an observed call link; graph shape alone never proves the cause (AGENTS.md).
+        # Removing an unsupported propagation step is the validator doing its job, not a failed report.
         kept = []
         for claim in report["propagation"]:
             reason = _propagation_problem(claim, registry, edges)
@@ -474,7 +505,8 @@ def validate_report(value, registry, services, edges=None):
             report["root_cause"]["confidence"] = "low"
             warnings.append("Fewer than two telemetry source types support the root-cause hypothesis")
     report["gaps"].extend(problems + warnings)
-    report["claims_removed"] = bool(problems)
+    report["claims_removed"] = bool(core_problems)
+    report["propagation_removed"] = sum(problem.startswith("propagation claim removed:") for problem in problems)
     return safe_content(report), problems
 
 
@@ -494,7 +526,7 @@ def confirmed_hypotheses(state, registry, services):
     Only trace/logs findings can refute; the synthesizer cannot veto without evidence (ruling 08/12)."""
     findings = [finding for role in ("trace", "context") for finding in state.get(role, {}).get("findings", [])
                 if isinstance(finding, dict)]
-    confirmed = []
+    confirmed, peaks = [], _baseline_peaks(registry)
     for hypothesis in state.get("hypotheses", {}).get("hypotheses", []):
         if hypothesis.get("service") not in services:
             continue
@@ -503,7 +535,8 @@ def confirmed_hypotheses(state, registry, services):
             continue
         ids = list(dict.fromkeys(eid for finding in own if finding.get("verdict") == "supports"
                                  for eid in finding.get("evidence_ids", []) if isinstance(eid, str) and eid in registry
-                                 and (registry[eid].get("scope") in {"W", "B"} or registry[eid]["source"] == "drain3_template")))
+                                 and (registry[eid].get("scope") in {"W", "B"} or registry[eid]["source"] == "drain3_template")
+                                 and not _metric_not_elevated(eid, registry, peaks)))
         types = set().union(*(_source_types(eid, registry) for eid in ids)) if ids else set()
         if len(ids) >= 2 and len(types) >= 2 and any(_in_window(eid, registry) for eid in ids):
             confirmed.append({"hypothesis_id": hypothesis["hypothesis_id"], "service": hypothesis["service"],
@@ -517,7 +550,7 @@ def conclude_confirmed(report, hypothesis, registry, services, edges=None):
     text = "; ".join(part for part in hypothesis["support"] if part) or "Supported by evidence-agent findings"
     root = {"text": _cut(text, 1000), "evidence_ids": hypothesis["evidence_ids"], "service": hypothesis["service"],
             "mechanism": _cut(hypothesis.get("mechanism") or "See supporting findings", 1000), "confidence": "low"}
-    draft = {key: value for key, value in report.items() if key != "claims_removed"}
+    draft = {key: value for key, value in report.items() if key not in {"claims_removed", "propagation_removed"}}
     concluded, _ = validate_report({**draft, "root_cause": root}, registry, services, edges)
     concluded["root_cause"] = concluded["root_cause"] and {**concluded["root_cause"], "confidence": "low"}
     concluded["gaps"].append("root_cause_from_confirmed_hypothesis")
@@ -861,7 +894,8 @@ def investigate(payload, correlation, calls, tools, event, routed=False, graph_l
                   "incomplete_reason": reason}
     report["gaps"] = list(dict.fromkeys(report["gaps"] + [gap["reason"] for gap in correlation["gaps"]]))
     report["validation"] = {"citation_integrity_checked": True, "causal_support_independently_verified": False,
-                            "claims_removed": bool(report.pop("claims_removed", False))}
+                            "claims_removed": bool(report.pop("claims_removed", False)),
+                            "propagation_removed": report.pop("propagation_removed", 0)}
     fallbacks = list(getattr(calls.budget, "fallbacks", []))
     report["gaps"] = list(dict.fromkeys(report["gaps"] + notes + [f"llm_fallback:{item['role']}:{item['from']}->{item.get('to', 'groq')}" for item in fallbacks]))
     report["budget"] = {"llm_calls": calls.budget.llm_calls, "tool_calls": calls.budget.tool_calls,
