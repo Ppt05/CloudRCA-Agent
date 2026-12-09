@@ -36,3 +36,6 @@ docs/superpowers/
 
 # Personal planning document (kept locally, not published)
 *.pdf
+
+# TypeScript incremental build info
+*.tsbuildinfo
