@@ -84,7 +84,7 @@ Các chỉ số:
 - Citation, và *Removed*: tỉ lệ phát biểu bị validator gỡ;
 - loại nguồn của bằng chứng, tỉ lệ chuỗi lan truyền khớp cạnh gọi;
 - *Fallback B1* và *AC@1 self*: AC@1 chỉ tính các ca agent tự kết luận, để không tính công của B1 cho agent;
-- token, thời gian, điểm cơ chế chấm tay.
+- token, thời gian.
 
 ### Kết quả hiện có (dev, cấu hình đã chốt, mỗi ca 1 lần)
 

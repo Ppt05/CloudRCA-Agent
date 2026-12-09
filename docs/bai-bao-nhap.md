@@ -142,7 +142,6 @@ Nếu sau khi kiểm không còn root cause, báo cáo được đánh *partial*
 - Định vị: AC@1, AC@3, Avg@5 (theo RCAEval); AC@1 self, tức chỉ tính các ca tác tử tự kết luận, không dựa vào Fallback B1.
 - Bằng chứng: tỉ lệ phát biểu bị validator gỡ; Citation của báo cáo cuối; tỉ lệ chuỗi lan truyền khớp cạnh gọi thật.
 - Chi phí: token, thời gian, AC@1 trên 1.000 token.
-- Giải thích: điểm cơ chế chấm tay theo rubric 0–2.
 
 ## 5. Kết quả
 
@@ -175,10 +174,6 @@ Lịch sử hiệu chỉnh trên dev, tính theo số ca Full-Routed tự kết 
 ### 5.3. Tập test bổ sung
 
 **[TEST2]** Bảng và chi tiết từng ca.
-
-### 5.4. Điểm cơ chế chấm tay
-
-**[Chưa chấm]** Cần người chấm độc lập theo rubric ở runbook mục 3, cho B2 và Full-Routed trên các ca test.
 
 ## 6. Thảo luận
 
@@ -214,7 +209,7 @@ Trên các ca đã chạy, thứ hạng tốt nhất đến từ heuristic, còn
 - B1 chỉ trả danh sách tên service. Full-Routed trả cơ chế (ví dụ "lỗi kết nối Redis làm cart tự lỗi", "bão hoà CPU làm tăng thời gian xử lý"), chuỗi lan truyền đã kiểm với đồ thị, giả thuyết thay thế, khoảng trống dữ liệu và bước kiểm tiếp theo, mỗi phát biểu có evidence ID.
 - Validator là thành phần bắt buộc: thiếu nó, khoảng một nửa phát biểu của LLM không có căn cứ hợp lệ.
 
-Giá trị thực tế của hệ thống vì vậy là *một báo cáo giải thích có bằng chứng kiểm chứng được, xây trên thứ hạng của heuristic*, không phải độ chính xác xếp hạng cao hơn. Điểm cơ chế chấm tay (mục 5.4) là thước đo trực tiếp cho giá trị này.
+Giá trị thực tế của hệ thống vì vậy là *một báo cáo giải thích có bằng chứng kiểm chứng được, xây trên thứ hạng của heuristic*, không phải độ chính xác xếp hạng cao hơn.
 
 ### 6.4. So sánh định tính với các hướng liên quan
 
@@ -245,7 +240,6 @@ Hướng tiếp theo:
 - **Phân vai rõ (Full-Routed v2):** giữ service gốc theo B1 trừ khi có bằng chứng trực tiếp bác bỏ. Phải hiệu chỉnh trên dev, chốt tag mới, và đánh giá trên các ca chưa từng dùng.
 - **Mở rộng tập ca** bằng lỗi hạ tầng tự gây (scale về 0, giới hạn CPU, trễ mạng, xoá Service, OOMKill), mục tiêu ≥ 8 ca test.
 - **Chạy lặp** nhiều lần để đo độ dao động; ablation khi có đủ quota.
-- **Chấm tay điểm cơ chế** bởi người chấm độc lập.
 
 ---
 
