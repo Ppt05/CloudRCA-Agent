@@ -17,6 +17,21 @@ class AnalysisCancelled(Exception):
     pass
 
 
+def _evidence_ids(value, found=None):
+    """Every "ev:..." string anywhere in a result payload."""
+    found = set() if found is None else found
+    if isinstance(value, str):
+        if value.startswith("ev:"):
+            found.add(value)
+    elif isinstance(value, dict):
+        for item in value.values():
+            _evidence_ids(item, found)
+    elif isinstance(value, list):
+        for item in value:
+            _evidence_ids(item, found)
+    return found
+
+
 class Database:
     def __init__(self, settings: Settings):
         if settings.database_url is None:
@@ -149,7 +164,12 @@ class Database:
             payload = connection.execute(text("SELECT payload FROM correlation_result WHERE investigation_id=:id"), {"id": investigation_id}).scalar_one_or_none()
             if payload is None:
                 return None
-            registry = {row["evidence_id"]: redact_evidence(row["snapshot"]) for row in connection.execute(text("SELECT evidence_id,snapshot FROM evidence WHERE investigation_id=:id ORDER BY evidence_id"), {"id": investigation_id}).mappings()}
+            # Only the evidence the result itself points at (graph, B1 rows, gaps). A real snapshot holds ~14k evidence
+            # items; sending all of them made each poll ~17 MB and blocked the API. Others load via /api/evidence/{id}.
+            ids = sorted(_evidence_ids(payload))
+            registry = {row["evidence_id"]: redact_evidence(row["snapshot"]) for row in connection.execute(
+                text("SELECT evidence_id,snapshot FROM evidence WHERE investigation_id=:id AND evidence_id = ANY(:ids) ORDER BY evidence_id"),
+                {"id": investigation_id, "ids": ids}).mappings()} if ids else {}
             return {**payload, "evidence": registry}
 
     def evidence(self, investigation_id, evidence_id):

@@ -158,14 +158,17 @@ export default function Desk() {
   }, [incident?.id]);
   useEffect(() => {
     if (!active) return;
-    let alive = true;
+    let alive = true, busy = false, done = false;
     const id = active.id;
     async function refresh() {
+      if (busy || done) return;  // one request at a time; a finished run is loaded once, not every 2 s
+      busy = true;
       try {
         const [status, progress] = await Promise.all([api(`/investigations/${id}`), api(`/investigations/${id}/events`)]);
         if (!alive) return;
         setActive(status); setEvents(progress);
         if (!['queued', 'running'].includes(status.status)) {
+          done = true;
           const [corr, rca] = await Promise.all([
             api(`/investigations/${id}/correlation`).catch(() => null), api(`/investigations/${id}/report`).catch(() => null)]);
           if (alive) { setCorrelation(corr); setReport(rca); }
@@ -173,6 +176,7 @@ export default function Desk() {
           if (alive) setCaseOfRun(matched);
         }
       } catch (e) { if (alive) setError(e instanceof Error ? e.message : 'Connection unavailable'); }
+      finally { busy = false; }
     }
     setReport(null); setCorrelation(null); setEvents([]); setCaseOfRun(null);
     void refresh();
