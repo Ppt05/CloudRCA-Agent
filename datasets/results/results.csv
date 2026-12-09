@@ -7,3 +7,11 @@ adHighCpu,dev,hard,B1,1,ad,ad > email > shipping > product-catalog > payment,1,,
 adHighCpu,dev,hard,B2,1,ad,kafka > checkout > cart > recommendation > ad,5,1.0,1,5670,39.922,True,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0
 paymentFailure,dev,easy,Full-Routed,1,payment,payment > shipping > product-catalog > frontend-proxy > checkout,1,1.0,11,27034,150.173,False,False,0,groq:openai/gpt-oss-120b,0.25,1,0.5
 adHighCpu,dev,hard,Full-Routed,1,ad,ad > email > shipping > product-catalog > payment,1,1.0,11,21621,160.875,False,False,0,groq:openai/gpt-oss-120b,0.5,2,0.0
+cartFailure,test,medium,B0,1,cart,cart > checkout > ad,1,,0,0,14.937,False,False,0,,,,
+cartFailure,test,medium,B1,1,cart,cart > payment > frontend > frontend-proxy > quote,1,,0,0,14.937,True,False,0,,,,
+cartFailure,test,medium,B2,1,cart,cart > valkey-cart > checkout > ad > recommendation,1,1.0,1,5537,17.64,False,False,0,groq:openai/gpt-oss-120b,0.3333333333333333,2,0.0
+cartFailure,test,medium,Full-Routed,1,cart,cart > payment > frontend > frontend-proxy > quote,1,1.0,7,16374,131.937,False,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0
+paymentUnreachable,test,hard,B0,1,checkout,frontend > checkout > frontend-proxy > ad > recommendation,2,,0,0,12.921,False,False,0,,,,
+paymentUnreachable,test,hard,B1,1,checkout,checkout > shipping > frontend-proxy > quote > currency,1,,0,0,12.921,True,False,0,,,,
+paymentUnreachable,test,hard,B2,1,checkout,payment > checkout > frontend > recommendation > ad,2,0.875,1,5450,27.0,True,False,0,groq:openai/gpt-oss-120b,0.6666666666666666,1,0.0
+paymentUnreachable,test,hard,Full-Routed,1,checkout,payment > checkout > shipping > frontend-proxy > quote,2,1.0,11,27485,217.092,False,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0
