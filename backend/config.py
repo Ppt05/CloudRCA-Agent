@@ -65,7 +65,7 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
                 key = key.strip()
                 if key not in {"DATABASE_URL", "GROQ_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_API_KEY_2", "OPENROUTER_MODEL", "OPENROUTER_MODEL_2", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_MODEL",
                                "CLOUDRCA_LLM_PROFILE", "CLOUDRCA_DATABASE_HOSTS", "CLOUDRCA_CAPTURE_CONFIG",
-                               "CLOUDRCA_RESULTS_PATH", "CLOUDRCA_QUOTA_FALLBACK"}:
+                               "CLOUDRCA_RESULTS_PATH", "CLOUDRCA_QUOTA_FALLBACK", "CLOUDRCA_SNAPSHOTS_PATH"}:
                     continue
                 if not separator or key in values:
                     raise ValueError
@@ -81,7 +81,7 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
         values["GEMINI_API_KEY"] = os.environ["GOOGLE_API_KEY"]
     for key in ("DATABASE_URL", "GROQ_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_API_KEY_2", "OPENROUTER_MODEL", "OPENROUTER_MODEL_2", "GEMINI_API_KEY", "GEMINI_MODEL",
                 "CLOUDRCA_LLM_PROFILE", "CLOUDRCA_DATABASE_HOSTS", "CLOUDRCA_CAPTURE_CONFIG", "CLOUDRCA_RESULTS_PATH",
-                "CLOUDRCA_QUOTA_FALLBACK"):
+                "CLOUDRCA_QUOTA_FALLBACK", "CLOUDRCA_SNAPSHOTS_PATH"):
         if key in os.environ:
             values[key] = os.environ[key]
     # Loopback is always allowed. A deployment names extra hosts explicitly, e.g. the in-cluster
