@@ -202,6 +202,16 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(settings.capture_config_path, "datasets/experiment-config.json")
         self.assertEqual(settings.results_path, "datasets/results/results.json")
 
+    def test_snapshots_path_from_env_file_and_environment(self):
+        from backend.config import load_settings
+        with tempfile.TemporaryDirectory() as tmp:
+            env = Path(tmp) / ".env"
+            env.write_text("CLOUDRCA_SNAPSHOTS_PATH=/data/snapshots\n", encoding="utf-8")
+            with patch.dict("os.environ", {}, clear=True):
+                self.assertEqual(load_settings(env).snapshots_path, "/data/snapshots")
+            with patch.dict("os.environ", {"CLOUDRCA_SNAPSHOTS_PATH": "/mnt/snap"}, clear=True):
+                self.assertEqual(load_settings(env).snapshots_path, "/mnt/snap")
+
 
 
 @unittest.skipUnless(__import__("os").environ.get("CLOUDRCA_TEST_DATABASE_URL"),

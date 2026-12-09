@@ -33,9 +33,13 @@ class Settings(BaseModel):
     # D-02 (docs/PLAN.md): demo_mixed = Gemini/Groq/OpenRouter by role (local demo);
     # single_groq = every role on Groq openai/gpt-oss-120b, required for experiments.
     llm_profile: Literal["demo_mixed", "single_groq"] = "demo_mixed"
+    # When Groq's quota is exhausted: retry the role on OpenRouter's free gpt-oss-120b (same model), then Gemini.
+    # None = on for demo_mixed, off for single_groq (experiments keep one provider unless CLOUDRCA_QUOTA_FALLBACK=1).
+    quota_fallback: bool | None = None
     # Live GKE capture config (store URLs/queries) and experiment results file; paths only, no secrets.
     capture_config_path: str | None = None
     results_path: str = "datasets/results/results.json"
+    snapshots_path: str = "datasets/snapshots"  # frozen experiment cases the UI can re-run
 
     def presence(self) -> dict[str, bool]:
         return {"database_url_present": self.database_url is not None,
@@ -61,7 +65,7 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
                 key = key.strip()
                 if key not in {"DATABASE_URL", "GROQ_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_API_KEY_2", "OPENROUTER_MODEL", "OPENROUTER_MODEL_2", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_MODEL",
                                "CLOUDRCA_LLM_PROFILE", "CLOUDRCA_DATABASE_HOSTS", "CLOUDRCA_CAPTURE_CONFIG",
-                               "CLOUDRCA_RESULTS_PATH"}:
+                               "CLOUDRCA_RESULTS_PATH", "CLOUDRCA_QUOTA_FALLBACK", "CLOUDRCA_SNAPSHOTS_PATH"}:
                     continue
                 if not separator or key in values:
                     raise ValueError
@@ -76,7 +80,8 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
     if "GOOGLE_API_KEY" in os.environ and "GEMINI_API_KEY" not in os.environ:
         values["GEMINI_API_KEY"] = os.environ["GOOGLE_API_KEY"]
     for key in ("DATABASE_URL", "GROQ_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_API_KEY_2", "OPENROUTER_MODEL", "OPENROUTER_MODEL_2", "GEMINI_API_KEY", "GEMINI_MODEL",
-                "CLOUDRCA_LLM_PROFILE", "CLOUDRCA_DATABASE_HOSTS", "CLOUDRCA_CAPTURE_CONFIG", "CLOUDRCA_RESULTS_PATH"):
+                "CLOUDRCA_LLM_PROFILE", "CLOUDRCA_DATABASE_HOSTS", "CLOUDRCA_CAPTURE_CONFIG", "CLOUDRCA_RESULTS_PATH",
+                "CLOUDRCA_QUOTA_FALLBACK", "CLOUDRCA_SNAPSHOTS_PATH"):
         if key in os.environ:
             values[key] = os.environ[key]
     # Loopback is always allowed. A deployment names extra hosts explicitly, e.g. the in-cluster
@@ -97,6 +102,9 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
     profile = values.get("CLOUDRCA_LLM_PROFILE", "").strip() or "demo_mixed"
     if profile not in {"demo_mixed", "single_groq"}:
         raise ValueError("CLOUDRCA_LLM_PROFILE must be demo_mixed or single_groq")
+    fallback = values.get("CLOUDRCA_QUOTA_FALLBACK", "").strip()
+    if fallback not in {"", "0", "1"}:
+        raise ValueError("CLOUDRCA_QUOTA_FALLBACK must be 0 or 1")
     return Settings(database_url=SecretStr(database_url) if database_url else None,
                     groq_api_key=SecretStr(values["GROQ_API_KEY"]) if values.get("GROQ_API_KEY", "").strip() else None,
                     openrouter_api_key=SecretStr(values["OPENROUTER_API_KEY"]) if values.get("OPENROUTER_API_KEY", "").strip() else None,
@@ -106,8 +114,10 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
                     gemini_api_key=SecretStr(values["GEMINI_API_KEY"]) if values.get("GEMINI_API_KEY", "").strip() else None,
                     gemini_model=values.get("GEMINI_MODEL", "").strip() or None,
                     llm_profile=profile,
+                    quota_fallback=None if not fallback else fallback == "1",
                     capture_config_path=values.get("CLOUDRCA_CAPTURE_CONFIG", "").strip() or None,
-                    results_path=values.get("CLOUDRCA_RESULTS_PATH", "").strip() or "datasets/results/results.json")
+                    results_path=values.get("CLOUDRCA_RESULTS_PATH", "").strip() or "datasets/results/results.json",
+                    snapshots_path=values.get("CLOUDRCA_SNAPSHOTS_PATH", "").strip() or "datasets/snapshots")
 
 
 def main():

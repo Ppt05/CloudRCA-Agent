@@ -1,12 +1,13 @@
 {
- "generated_at": "2026-12-08T08:30:24+00:00",
- "git_commit": "a2e2ac5a99aff107fc4d104da719055653f3f64d",
+ "generated_at": "2026-12-09T13:25:01+00:00",
+ "git_commit": "bf464480a4fbdc9a53b16eaaf75eb34be9befa25",
  "rows": [
   {
    "case": "paymentFailure",
    "split": "dev",
    "difficulty": "easy",
    "config": "B0",
+   "run": 1,
    "truth": "payment",
    "ranking": [
     "checkout",
@@ -19,15 +20,18 @@
    "citation_validity": null,
    "llm_calls": 0,
    "total_tokens": 0,
-   "seconds": 17.563,
+   "seconds": 18.625,
    "partial": false,
-   "full_fallback": false
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": []
   },
   {
    "case": "paymentFailure",
    "split": "dev",
    "difficulty": "easy",
    "config": "B1",
+   "run": 1,
    "truth": "payment",
    "ranking": [
     "payment",
@@ -40,15 +44,47 @@
    "citation_validity": null,
    "llm_calls": 0,
    "total_tokens": 0,
-   "seconds": 17.563,
+   "seconds": 18.625,
    "partial": true,
-   "full_fallback": false
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": []
+  },
+  {
+   "case": "paymentFailure",
+   "split": "dev",
+   "difficulty": "easy",
+   "config": "B2",
+   "run": 1,
+   "truth": "payment",
+   "ranking": [
+    "kafka",
+    "checkout",
+    "payment",
+    "frontend",
+    "frontend-proxy"
+   ],
+   "hit_rank": 3,
+   "citation_validity": 0.9166666666666666,
+   "llm_calls": 1,
+   "total_tokens": 7016,
+   "seconds": 22.11,
+   "partial": true,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.6666666666666666,
+   "root_source_types": 1,
+   "propagation_validity": 0.0
   },
   {
    "case": "adHighCpu",
    "split": "dev",
    "difficulty": "hard",
    "config": "B0",
+   "run": 1,
    "truth": "ad",
    "ranking": [
     "email",
@@ -61,15 +97,18 @@
    "citation_validity": null,
    "llm_calls": 0,
    "total_tokens": 0,
-   "seconds": 7.406,
+   "seconds": 16.765,
    "partial": false,
-   "full_fallback": false
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": []
   },
   {
    "case": "adHighCpu",
    "split": "dev",
    "difficulty": "hard",
    "config": "B1",
+   "run": 1,
    "truth": "ad",
    "ranking": [
     "ad",
@@ -82,31 +121,47 @@
    "citation_validity": null,
    "llm_calls": 0,
    "total_tokens": 0,
-   "seconds": 7.406,
-   "partial": true,
-   "full_fallback": false
-  },
-  {
-   "case": "paymentFailure",
-   "split": "dev",
-   "difficulty": "easy",
-   "config": "B2",
-   "truth": "payment",
-   "ranking": [],
-   "hit_rank": null,
-   "citation_validity": null,
-   "llm_calls": 1,
-   "total_tokens": 0,
-   "seconds": 245.578,
+   "seconds": 16.765,
    "partial": true,
    "full_fallback": false,
-   "llm_fallbacks": 0
+   "llm_fallbacks": 0,
+   "models": []
+  },
+  {
+   "case": "adHighCpu",
+   "split": "dev",
+   "difficulty": "hard",
+   "config": "B2",
+   "run": 1,
+   "truth": "ad",
+   "ranking": [
+    "kafka",
+    "checkout",
+    "cart",
+    "recommendation",
+    "ad"
+   ],
+   "hit_rank": 5,
+   "citation_validity": 1.0,
+   "llm_calls": 1,
+   "total_tokens": 5670,
+   "seconds": 39.922,
+   "partial": true,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.5,
+   "root_source_types": 1,
+   "propagation_validity": 0.0
   },
   {
    "case": "paymentFailure",
    "split": "dev",
    "difficulty": "easy",
-   "config": "Full",
+   "config": "Full-Routed",
+   "run": 1,
    "truth": "payment",
    "ranking": [
     "payment",
@@ -116,35 +171,26 @@
     "checkout"
    ],
    "hit_rank": 1,
-   "citation_validity": null,
-   "llm_calls": 1,
-   "total_tokens": 0,
-   "seconds": 244.953,
-   "partial": true,
-   "full_fallback": true,
-   "llm_fallbacks": 0
-  },
-  {
-   "case": "adHighCpu",
-   "split": "dev",
-   "difficulty": "hard",
-   "config": "B2",
-   "truth": "ad",
-   "ranking": [],
-   "hit_rank": null,
-   "citation_validity": null,
-   "llm_calls": 1,
-   "total_tokens": 0,
-   "seconds": 255.0,
-   "partial": true,
+   "citation_validity": 1.0,
+   "llm_calls": 11,
+   "total_tokens": 27034,
+   "seconds": 150.173,
+   "partial": false,
    "full_fallback": false,
-   "llm_fallbacks": 0
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.25,
+   "root_source_types": 1,
+   "propagation_validity": 0.5
   },
   {
    "case": "adHighCpu",
    "split": "dev",
    "difficulty": "hard",
-   "config": "Full",
+   "config": "Full-Routed",
+   "run": 1,
    "truth": "ad",
    "ranking": [
     "ad",
@@ -154,13 +200,19 @@
     "payment"
    ],
    "hit_rank": 1,
-   "citation_validity": null,
-   "llm_calls": 1,
-   "total_tokens": 0,
-   "seconds": 174.438,
-   "partial": true,
-   "full_fallback": true,
-   "llm_fallbacks": 0
+   "citation_validity": 1.0,
+   "llm_calls": 11,
+   "total_tokens": 21621,
+   "seconds": 160.875,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.5,
+   "root_source_types": 2,
+   "propagation_validity": 0.0
   }
  ],
  "summary": {
@@ -174,9 +226,21 @@
     "Avg@5": 0.6,
     "citation_validity": null,
     "mean_tokens": 0,
-    "mean_seconds": 12.48,
+    "mean_seconds": 17.7,
     "partial_rate": 0.0,
-    "mechanism_score": null
+    "mechanism_score": null,
+    "claims_removed_rate": null,
+    "root_source_types": null,
+    "propagation_validity": null,
+    "AC@1_per_1k_tokens": null,
+    "fallback_rate": null,
+    "AC@1_self": null,
+    "n_self": null,
+    "runs": 1,
+    "n_cases": 2,
+    "AC@1_sd": null,
+    "AC@3_sd": null,
+    "Avg@5_sd": null
    },
    {
     "config": "B1",
@@ -187,39 +251,76 @@
     "Avg@5": 1.0,
     "citation_validity": null,
     "mean_tokens": 0,
-    "mean_seconds": 12.48,
+    "mean_seconds": 17.7,
     "partial_rate": 1.0,
-    "mechanism_score": null
+    "mechanism_score": null,
+    "claims_removed_rate": null,
+    "root_source_types": null,
+    "propagation_validity": null,
+    "AC@1_per_1k_tokens": null,
+    "fallback_rate": null,
+    "AC@1_self": null,
+    "n_self": null,
+    "runs": 1,
+    "n_cases": 2,
+    "AC@1_sd": null,
+    "AC@3_sd": null,
+    "Avg@5_sd": null
    },
    {
     "config": "B2",
     "split": "dev",
     "n": 2,
     "AC@1": 0.0,
-    "AC@3": 0.0,
-    "Avg@5": 0.0,
-    "citation_validity": null,
-    "mean_tokens": 0,
-    "mean_seconds": 250.29,
+    "AC@3": 0.5,
+    "Avg@5": 0.4,
+    "citation_validity": 0.9583,
+    "mean_tokens": 6343,
+    "mean_seconds": 31.02,
     "partial_rate": 1.0,
-    "mechanism_score": 1
+    "mechanism_score": 1,
+    "claims_removed_rate": 0.5833,
+    "root_source_types": 1,
+    "propagation_validity": 0.0,
+    "AC@1_per_1k_tokens": 0.0,
+    "fallback_rate": null,
+    "AC@1_self": null,
+    "n_self": null,
+    "runs": 1,
+    "n_cases": 2,
+    "AC@1_sd": null,
+    "AC@3_sd": null,
+    "Avg@5_sd": null
    },
    {
-    "config": "Full",
+    "config": "Full-Routed",
     "split": "dev",
     "n": 2,
     "AC@1": 1.0,
     "AC@3": 1.0,
     "Avg@5": 1.0,
-    "citation_validity": null,
-    "mean_tokens": 0,
-    "mean_seconds": 209.7,
-    "partial_rate": 1.0,
-    "mechanism_score": 1.5
+    "citation_validity": 1.0,
+    "mean_tokens": 24327.5,
+    "mean_seconds": 155.52,
+    "partial_rate": 0.0,
+    "mechanism_score": null,
+    "claims_removed_rate": 0.375,
+    "root_source_types": 1.5,
+    "propagation_validity": 0.25,
+    "AC@1_per_1k_tokens": 0.0411,
+    "fallback_rate": 0.0,
+    "AC@1_self": 1.0,
+    "n_self": 2,
+    "runs": 1,
+    "n_cases": 2,
+    "AC@1_sd": null,
+    "AC@3_sd": null,
+    "Avg@5_sd": null
    }
   ],
   "by_config_difficulty": [],
-  "note": "6 ca (2 dev, 4 test), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.",
+  "stale": [],
+  "note": "2 ca có kết quả hiện hành (2 dev, 0 test; danh mục có 6 ca), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.",
   "warnings": []
  }
 }

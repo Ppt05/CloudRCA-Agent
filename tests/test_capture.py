@@ -52,6 +52,21 @@ class NormalizeTest(unittest.TestCase):
         self.assertEqual(len(kept["c" * 32]["spans"]), 4)
         self.assertEqual(stats["W"], {"seen": 3, "kept": 2})
 
+    def test_envoy_string_error_tags_become_bool_and_count_as_errors(self):
+        from shared.capture import normalize_jaeger
+        from shared.telemetry import span_tags_have_error
+        bad = trace("f" * 32, W[0] + 1, tags=[{"key": "error", "type": "string", "value": "true"}])
+        ok = trace("a" * 32, W[0] + 2, tags=[{"key": "error", "type": "string", "value": "false"}])
+        snapshot, _ = normalize_jaeger([{"data": [ok, bad]}], W, B, cap=1)
+        kept = snapshot["data"][0]
+        self.assertEqual(kept["traceID"], "f" * 32)  # error trace sorted first
+        self.assertEqual(kept["spans"][0]["tags"], [{"key": "error", "type": "bool", "value": True}])
+        self.assertTrue(span_tags_have_error(kept["spans"][0]["tags"]))
+        # Any other non-bool shape is still left alone, so analysis keeps rejecting it.
+        odd = trace("b" * 32, W[0] + 3, tags=[{"key": "error", "type": "string", "value": "yes"}])
+        snapshot, _ = normalize_jaeger([{"data": [odd]}], W, B)
+        self.assertEqual(snapshot["data"][0]["spans"][0]["tags"][0]["value"], "yes")
+
     def test_jaeger_merges_duplicate_trace_ids(self):
         from shared.capture import normalize_jaeger
         snapshot, _ = normalize_jaeger([{"data": [trace("a" * 32, W[0] + 1)]},

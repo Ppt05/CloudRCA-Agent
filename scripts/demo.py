@@ -54,7 +54,8 @@ def private_database(root: Path, pg_bin=PG_BIN):
                       timeout=120 if name == "initdb" else 40)
         if result.returncode:
             reason = "restricted_token" if "restricted token" in result.stderr else "private_postgres_command_failed"
-            raise RuntimeError(reason)
+            detail = (result.stderr or result.stdout or "").strip().splitlines()[-1:] or [""]
+            raise RuntimeError(f"{reason} ({name}): {detail[0][:200]}")
         return result
 
     if (data / "PG_VERSION").exists():
@@ -75,6 +76,21 @@ def private_database(root: Path, pg_bin=PG_BIN):
             command("pg_ctl", ["-D", data, "-m", "fast", "-w", "-t", "15", "stop"])
         elif "no server running" not in (status.stdout + status.stderr).lower():
             raise RuntimeError("private_postgres_stop_unverified")
+
+
+def safe_reason(error):
+    """Short failure reason with any secret-looking text removed."""
+    text = f"{type(error).__name__}: {error}"[:300]
+    for secret_file in (ROOT / ".local/demo/db-password",):
+        try:
+            secret = secret_file.read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        if secret:
+            text = text.replace(secret, "***").replace(quote(secret, safe=""), "***")
+    if "://" in text:
+        text = text.split("://")[0] + "://***"
+    return text
 
 
 def demo_environment(url):
@@ -100,7 +116,10 @@ def main():
     try:
         for port in (3000, 8000):
             with socket.socket() as probe:
-                probe.bind(("127.0.0.1", port))
+                try:
+                    probe.bind(("127.0.0.1", port))
+                except OSError:
+                    raise RuntimeError(f"port_{port}_busy: another program (often an old demo api/web) still uses it") from None
         with private_database(ROOT / ".local/demo", args.pg_bin) as url:
             base = load_settings(ROOT / ".env")
             database = Database(base.model_copy(update={"database_url": SecretStr(url)}))
@@ -150,8 +169,9 @@ def main():
                     stream.close()
     except KeyboardInterrupt:
         print("Demo stopped; private data retained.")
-    except Exception:
-        parser.exit(1, "Demo unavailable. Check dependencies, build, ports 3000/8000 and private PostgreSQL. Credentials withheld.\n")
+    except Exception as error:
+        parser.exit(1, "Demo unavailable. Check dependencies, build, ports 3000/8000 and private PostgreSQL. Credentials withheld.\n"
+                       f"Reason: {safe_reason(error)}\n")
 
 
 if __name__ == "__main__":

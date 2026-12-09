@@ -80,6 +80,16 @@ def _trace_has_error(trace: dict) -> bool:
         return False
 
 
+def _bool_error_tags(trace: dict) -> None:
+    """Envoy (the demo's frontend-proxy) writes the Jaeger error tag as the string "true"/"false" while OTel SDKs
+    write a bool. Convert exactly that form at capture time so analysis can keep rejecting any other shape."""
+    for span in trace["spans"]:
+        for tag in span.get("tags") or []:
+            if (isinstance(tag, dict) and tag.get("key") == "error" and tag.get("type") == "string"
+                    and tag.get("value") in ("true", "false")):
+                tag.update(type="bool", value=tag["value"] == "true")
+
+
 def normalize_jaeger(responses: list[dict], window: tuple[int, int], baseline: tuple[int, int] | None,
                      cap: int = TRACE_CAP) -> tuple[dict, dict]:
     """Merge Jaeger responses; a trace belongs to the window holding its first span and is kept whole."""
@@ -88,6 +98,7 @@ def normalize_jaeger(responses: list[dict], window: tuple[int, int], baseline: t
         for trace in response.get("data") or []:
             if not trace.get("spans"):
                 continue
+            _bool_error_tags(trace)
             current = merged.get(trace["traceID"])
             if current is None or len(trace["spans"]) > len(current["spans"]):
                 merged[trace["traceID"]] = trace

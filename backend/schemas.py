@@ -29,6 +29,10 @@ class SnapshotAnalysisInput(BaseModel):
     signals: SignalSnapshot | None = None
     mode: Literal["snapshot", "record", "replay"] = "snapshot"
     replay_of: str | None = None
+    # full_routed (the method): an LLM router picks each step. full (fixed agent order) is kept only so that
+    # replays of older recorded Full investigations still work; the UI never sends it. Replay reuses the
+    # method of the recorded investigation, whatever is sent here.
+    method: Literal["full", "full_routed"] = "full_routed"
 
     @model_validator(mode="after")
     def validate_scope(self) -> Self:
@@ -63,6 +67,10 @@ class LiveAnalysisInput(BaseModel):
     baseline: list[int] | None = Field(default=None, min_length=2, max_length=2)
     mode: Literal["snapshot", "record", "replay"] = "snapshot"
     replay_of: str | None = None
+    # full_routed (the method): an LLM router picks each step. full (fixed agent order) is kept only so that
+    # replays of older recorded Full investigations still work; the UI never sends it. Replay reuses the
+    # method of the recorded investigation, whatever is sent here.
+    method: Literal["full", "full_routed"] = "full_routed"
 
     @model_validator(mode="after")
     def validate_scope(self) -> Self:
@@ -83,12 +91,38 @@ class LiveAnalysisInput(BaseModel):
         return self
 
 
+class ExperimentCaseInput(BaseModel):
+    """Re-run a frozen experiment snapshot (datasets/snapshots/<case>/request.json) from the UI. The worker loads
+    the label-redacted snapshot server-side; the answer label never goes into the input or to the agents."""
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    source: Literal["experiment_case"]
+    case: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    mode: Literal["snapshot", "record", "replay"] = "snapshot"
+    replay_of: str | None = None
+    method: Literal["full", "full_routed"] = "full_routed"
+
+    @model_validator(mode="after")
+    def validate_scope(self) -> Self:
+        if self.mode == "replay":
+            from uuid import UUID
+            if self.replay_of is None:
+                raise ValueError("Replay requires a recorded investigation")
+            UUID(self.replay_of)
+        elif self.replay_of is not None:
+            raise ValueError("replay_of is only supported in replay mode")
+        return self
+
+
 def _request_kind(value) -> str:
+    if isinstance(value, ExperimentCaseInput) or isinstance(value, dict) and value.get("source") == "experiment_case":
+        return "case"
     return "live" if isinstance(value, dict) and "source" in value or isinstance(value, LiveAnalysisInput) else "snapshot"
 
 
-# A body with "source" is a live request; otherwise it is a snapshot. Errors then name one model only.
+# A body with "source" is a live or experiment-case request; otherwise it is a snapshot. Errors then name one model only.
 AnalysisRequest = Annotated[
-    Annotated[SnapshotAnalysisInput, Tag("snapshot")] | Annotated[LiveAnalysisInput, Tag("live")],
+    Annotated[SnapshotAnalysisInput, Tag("snapshot")] | Annotated[LiveAnalysisInput, Tag("live")]
+    | Annotated[ExperimentCaseInput, Tag("case")],
     Discriminator(_request_kind),
 ]
