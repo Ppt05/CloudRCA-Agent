@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-09T12:17:32+00:00",
- "git_commit": "7998d154f56d1bc66557f2d3e7dc38931faf36be",
+ "generated_at": "2026-12-09T08:51:41+00:00",
+ "git_commit": "7c8f742d42dc89724ca331aa99970618af2b2362",
  "rows": [
   {
    "case": "paymentFailure",
@@ -182,18 +182,12 @@
     "partial_rate": 0.0,
     "mechanism_score": null,
     "claims_removed_rate": null,
-    "unsupported_final_rate": null,
     "root_source_types": null,
     "propagation_validity": null,
     "AC@1_per_1k_tokens": null,
     "fallback_rate": null,
     "AC@1_self": null,
-    "n_self": null,
-    "runs": 1,
-    "n_cases": 2,
-    "AC@1_sd": null,
-    "AC@3_sd": null,
-    "Avg@5_sd": null
+    "n_self": null
    },
    {
     "config": "B1",
@@ -208,18 +202,12 @@
     "partial_rate": 1.0,
     "mechanism_score": null,
     "claims_removed_rate": null,
-    "unsupported_final_rate": null,
     "root_source_types": null,
     "propagation_validity": null,
     "AC@1_per_1k_tokens": null,
     "fallback_rate": null,
     "AC@1_self": null,
-    "n_self": null,
-    "runs": 1,
-    "n_cases": 2,
-    "AC@1_sd": null,
-    "AC@3_sd": null,
-    "Avg@5_sd": null
+    "n_self": null
    }
   ],
   "by_config_difficulty": [],
