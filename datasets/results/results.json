@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-09T08:51:41+00:00",
- "git_commit": "7c8f742d42dc89724ca331aa99970618af2b2362",
+ "generated_at": "2026-12-09T12:22:20+00:00",
+ "git_commit": "8c58f03d951f786bf4afef873c5f9b548a333ba7",
  "rows": [
   {
    "case": "paymentFailure",
@@ -104,29 +104,6 @@
    "stale": "chạy bằng pipeline cũ, cần chạy lại"
   },
   {
-   "case": "paymentFailure",
-   "split": "dev",
-   "difficulty": "easy",
-   "config": "Full",
-   "truth": "payment",
-   "ranking": [
-    "payment",
-    "shipping",
-    "product-catalog",
-    "frontend-proxy",
-    "checkout"
-   ],
-   "hit_rank": 1,
-   "citation_validity": null,
-   "llm_calls": 1,
-   "total_tokens": 0,
-   "seconds": 244.953,
-   "partial": true,
-   "full_fallback": true,
-   "llm_fallbacks": 0,
-   "stale": "chạy bằng pipeline cũ, cần chạy lại"
-  },
-  {
    "case": "adHighCpu",
    "split": "dev",
    "difficulty": "hard",
@@ -140,29 +117,6 @@
    "seconds": 255.0,
    "partial": true,
    "full_fallback": false,
-   "llm_fallbacks": 0,
-   "stale": "chạy bằng pipeline cũ, cần chạy lại"
-  },
-  {
-   "case": "adHighCpu",
-   "split": "dev",
-   "difficulty": "hard",
-   "config": "Full",
-   "truth": "ad",
-   "ranking": [
-    "ad",
-    "email",
-    "shipping",
-    "product-catalog",
-    "payment"
-   ],
-   "hit_rank": 1,
-   "citation_validity": null,
-   "llm_calls": 1,
-   "total_tokens": 0,
-   "seconds": 174.438,
-   "partial": true,
-   "full_fallback": true,
    "llm_fallbacks": 0,
    "stale": "chạy bằng pipeline cũ, cần chạy lại"
   }
@@ -187,7 +141,12 @@
     "AC@1_per_1k_tokens": null,
     "fallback_rate": null,
     "AC@1_self": null,
-    "n_self": null
+    "n_self": null,
+    "runs": 1,
+    "n_cases": 2,
+    "AC@1_sd": null,
+    "AC@3_sd": null,
+    "Avg@5_sd": null
    },
    {
     "config": "B1",
@@ -207,7 +166,12 @@
     "AC@1_per_1k_tokens": null,
     "fallback_rate": null,
     "AC@1_self": null,
-    "n_self": null
+    "n_self": null,
+    "runs": 1,
+    "n_cases": 2,
+    "AC@1_sd": null,
+    "AC@3_sd": null,
+    "Avg@5_sd": null
    }
   ],
   "by_config_difficulty": [],
@@ -219,20 +183,8 @@
     "stale": "chạy bằng pipeline cũ, cần chạy lại"
    },
    {
-    "case": "paymentFailure",
-    "config": "Full",
-    "split": "dev",
-    "stale": "chạy bằng pipeline cũ, cần chạy lại"
-   },
-   {
     "case": "adHighCpu",
     "config": "B2",
-    "split": "dev",
-    "stale": "chạy bằng pipeline cũ, cần chạy lại"
-   },
-   {
-    "case": "adHighCpu",
-    "config": "Full",
     "split": "dev",
     "stale": "chạy bằng pipeline cũ, cần chạy lại"
    }
