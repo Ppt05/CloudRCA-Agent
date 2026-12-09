@@ -1,11 +1,11 @@
-"""Run B0/B1/B2/Full/Full-Routed on frozen case snapshots and write datasets/results/.
+"""Run the baselines, Full-Routed (main method) and its ablations on frozen case snapshots; write datasets/results/.
 
-    .\\.venv\\Scripts\\python.exe -B -m eval.run --split dev                 # all 5 configs, 1 run each
+    .\\.venv\\Scripts\\python.exe -B -m eval.run --split dev                 # all 8 configs, 1 run each
     .\\.venv\\Scripts\\python.exe -B -m eval.run --split dev --runs 3        # LLM configs 3 times: mean ± SD
     .\\.venv\\Scripts\\python.exe -B -m eval.run --summarize-only
     .\\.venv\\Scripts\\python.exe -B -m eval.run --rescore    # report-quality columns from saved runs, no LLM
 
-No PostgreSQL. LLM calls for B2/Full are saved under datasets/runs/<case>/.
+No PostgreSQL. LLM calls of every LLM config are saved under datasets/runs/<case>/.
 The truth (root service) comes from eval.cases and is only used for scoring.
 """
 
@@ -26,9 +26,17 @@ from eval.metrics import (ac_at_k, accuracy_per_1k_tokens, avg_at_k, citation_va
                           hit_rank, propagation_validity, rank_full, root_source_types)
 
 ROOT = Path(__file__).parents[1] / "datasets"
-CONFIGS = ("B0", "B1", "B2", "Full", "Full-Routed")
-# Full-Routed (main method): an LLM router picks each step. Full: the same agents in a fixed order.
-AGENT_CONFIGS = {"Full", "Full-Routed"}
+CONFIGS = ("B0", "B1", "B2", "Single-Agent", "Full", "Full-Routed-NoGraph", "Full-Routed-NoValidator", "Full-Routed")
+# Full-Routed is the main method: an LLM router picks each step, with call-graph leads and the validator.
+# Ablations, same snapshot, model, tools and budget (backend.agents.investigate):
+#   Full                     the same agents in a fixed order: what the router adds
+#   Full-Routed-NoGraph      no error_frontier / growing_links / get_neighbors for the agents: what graph leads add
+#   Full-Routed-NoValidator  draft kept after a schema check only (RQ4): what the citation check in code removes
+#   Single-Agent             one LLM role plans, checks and reports (RQ3): several roles vs one
+AGENT_CONFIGS = {"Full": {"routed": False}, "Full-Routed": {"routed": True},
+                 "Full-Routed-NoGraph": {"routed": True, "graph_leads": False},
+                 "Full-Routed-NoValidator": {"routed": True, "validate": False},
+                 "Single-Agent": {"single": True}}
 EVAL_SESSION_SECONDS = 900
 
 
@@ -42,9 +50,19 @@ def _first_draft(calls: list[dict], role: str) -> dict | None:
             try:
                 value = json.loads(call["message"].get("content") or "")
             except (TypeError, ValueError):
+                if role == "single":
+                    continue
                 return None
+            if role == "single":  # the single agent's first {"action":"report"} turn carries its draft
+                if isinstance(value, dict) and value.get("action") == "report" and isinstance(value.get("report"), dict):
+                    return value["report"]
+                continue
             return value if isinstance(value, dict) else None
     return None
+
+
+def _draft_role(config: str) -> str:
+    return "b2" if config == "B2" else "single" if config == "Single-Agent" else "synthesizer"
 
 
 def _llm(settings, calls_log: list[dict]):
@@ -65,7 +83,7 @@ def _run_suffix(run: int) -> str:
 
 
 def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT, runs: int = 1) -> dict:
-    """B0/B1 are deterministic and run once; B2/Full/Full-Routed run `runs` times on the same frozen snapshot
+    """B0/B1 are deterministic and run once; every LLM config runs `runs` times on the same frozen snapshot
     (rows carry run=1..N) to measure how much the LLM's answer varies between calls."""
     spec = CASES[case]
     folder = root / "snapshots" / case
@@ -119,9 +137,9 @@ def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT, runs
             budget, calls = _llm(settings, log)
             tools = SnapshotTools(correlation, payload, budget, nullcontext, lambda *args: None)
             started = time.monotonic()
-            report = investigate(payload, correlation, calls, tools, lambda *args: None, routed=config == "Full-Routed")
+            report = investigate(payload, correlation, calls, tools, lambda *args: None, **AGENT_CONFIGS[config])
             ranking, fallback = rank_full(report, correlation["b1"]["ranking"])
-            draft = _first_draft(log, "synthesizer")
+            draft = _first_draft(log, _draft_role(config))
             row(config, ranking, seconds=b1_seconds + time.monotonic() - started, calls=log,
                 validity=citation_validity(draft, registry) if draft else None,
                 partial=report["root_cause"] is None or report.get("incomplete_reason")
@@ -139,8 +157,17 @@ def report_quality(draft, report, correlation) -> dict:
     services = {row["service"] for row in correlation["b1"]["services"]}
     edges = correlation.get("graph", {}).get("edges", [])
     return {"claims_removed_rate": claims_removed_rate(draft, registry, services, edges),
+            # RQ4: share of the final report's claims the validator would still remove (0 when it ran; the
+            # NoValidator ablation shows how many unsupported claims would reach the reader).
+            "unsupported_final_rate": claims_removed_rate(_report_fields(report), registry, services, edges),
             "root_source_types": root_source_types(report, registry) if report is not None else None,
             "propagation_validity": propagation_validity(draft, registry, edges)}
+
+
+def _report_fields(report) -> dict | None:
+    """The schema part of a saved report (drops validation/budget/investigation added after validation)."""
+    keys = ("summary", "root_cause", "propagation", "alternatives", "gaps", "next_steps")
+    return {key: report[key] for key in keys if key in report} if isinstance(report, dict) else None
 
 
 def rescore(rows: list[dict], root: Path = ROOT) -> list[dict]:
@@ -160,7 +187,7 @@ def rescore(rows: list[dict], root: Path = ROOT) -> list[dict]:
         correlation = cache[r["case"]]
         log = json.loads(calls_path.read_text(encoding="utf-8"))
         report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else None
-        draft = _first_draft(log, "b2" if r["config"] == "B2" else "synthesizer")
+        draft = _first_draft(log, _draft_role(r["config"]))
         out.append({**r, "citation_validity": citation_validity(draft, correlation["evidence"]) if draft else None,
                     **report_quality(draft, report, correlation)})
     return out
@@ -196,10 +223,11 @@ def _aggregate(rows: list[dict], manual_scores: dict) -> dict:
             "mean_seconds": round(mean(r["seconds"] for r in rows), 2),
             "partial_rate": sum(bool(r["partial"]) for r in rows) / len(rows),
             "mechanism_score": round(mean(mechanism), 2) if mechanism else None,
-            "claims_removed_rate": average("claims_removed_rate"), "root_source_types": average("root_source_types"),
+            "claims_removed_rate": average("claims_removed_rate"), "unsupported_final_rate": average("unsupported_final_rate"),
+            "root_source_types": average("root_source_types"),
             "propagation_validity": average("propagation_validity"),
             "AC@1_per_1k_tokens": None if per_1k is None else round(per_1k, 4),
-            # Full / Full-Routed: rows whose ranking came from their own root cause vs. B1's order (root null).
+            # Agent configs: rows whose ranking came from their own root cause vs. B1's order (root null).
             **_self_vs_fallback(rows), **_run_spread(rows)}
 
 
@@ -256,13 +284,13 @@ def summarize(rows: list[dict], manual_scores: dict) -> dict:
 def _markdown(summary: dict) -> str:
     lines = ["# Kết quả thực nghiệm A", "", summary["note"], "",
              "Cột: AC@k = tỉ lệ ca có đáp án trong Top-k; Avg@5 = trung bình AC@1..5; Citation = tỉ lệ evidence ID hợp lệ "
-             "trong bản nháp; Partial = tỉ lệ báo cáo chưa đủ bằng chứng để kết luận; Removed = tỉ lệ phát biểu bị validator gỡ; "
+             "trong bản nháp; Partial = tỉ lệ báo cáo chưa đủ bằng chứng để kết luận; Removed = tỉ lệ phát biểu của bản nháp bị validator gỡ; Unsupported = tỉ lệ phát biểu trong báo cáo cuối mà validator sẽ gỡ (≈ 0 khi validator bật; NoValidator cho thấy bao nhiêu phát biểu không có căn cứ tới tay người đọc); "
              "Root types = số loại dữ liệu dẫn cho nguyên nhân gốc; Propagation = tỉ lệ bước lan truyền khớp cạnh gọi; "
              "Fallback B1 = tỉ lệ ca agent không tự kết luận nên dùng Top-5 của B1; AC@1 self (n) = AC@1 trên các ca agent tự kết luận.", "",
              "n = số dòng (ca × lần chạy); Lần = số lần chạy.", "",
              "| Cấu hình | Tập | n | Lần | AC@1 | AC@3 | Avg@5 | Citation | Token | Giây | Partial | Cơ chế "
-             "| Removed | Root types | Propagation | AC@1/1K tok | Fallback B1 | AC@1 self (n) |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+             "| Removed | Unsupported | Root types | Propagation | AC@1/1K tok | Fallback B1 | AC@1 self (n) |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
 
     def cell(value):
         return "-" if value is None else f"{value:.2f}" if isinstance(value, float) else str(value)
@@ -272,16 +300,16 @@ def _markdown(summary: dict) -> str:
         return f"{item[key]:.2f}" if sd is None else f"{item[key]:.2f} ± {sd:.2f}"
     for item in summary["by_config_split"]:
         lines.append("| {config} | {split} | {n} | {nruns} | {a1} | {a3} | {a5} | {cv} | {mean_tokens} | "
-                     "{mean_seconds} | {partial_rate:.2f} | {ms} | {rm} | {rt} | {pv} | {apt} | {fb} | {own} |".format(
+                     "{mean_seconds} | {partial_rate:.2f} | {ms} | {rm} | {uf} | {rt} | {pv} | {apt} | {fb} | {own} |".format(
                          **item, nruns=item.get("runs", 1), a1=spread(item, "AC@1"), a3=spread(item, "AC@3"),
                          a5=spread(item, "Avg@5"), cv="-" if item["citation_validity"] is None else f"{item['citation_validity']:.2f}",
                          ms="-" if item["mechanism_score"] is None else item["mechanism_score"],
-                         rm=cell(item.get("claims_removed_rate")), rt=cell(item.get("root_source_types")),
+                         rm=cell(item.get("claims_removed_rate")), uf=cell(item.get("unsupported_final_rate")), rt=cell(item.get("root_source_types")),
                          pv=cell(item.get("propagation_validity")), apt=cell(item.get("AC@1_per_1k_tokens")),
                          fb=cell(item.get("fallback_rate")),
                          own="-" if item.get("n_self") is None else f"{cell(item.get('AC@1_self'))} ({item['n_self']})"))
     if not summary["by_config_split"]:
-        lines.append("| _chưa có kết quả hiện hành_ ||||||||||||||||||")
+        lines.append("| _chưa có kết quả hiện hành_ |||||||||||||||||||")
     if summary.get("stale"):
         lines += ["", "## Kết quả cũ, không tính vào bảng trên", "",
                   "Các dòng dưới đây chạy bằng pipeline trước khi sửa (token không được ghi, báo cáo luôn partial), "
@@ -323,10 +351,10 @@ def merge_rows(old: list[dict], new: list[dict], *, ran: set[str], skipped: set[
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--split", choices=("dev", "test", "all"), default="all")
-    # Default = every config: Full-Routed is the main method, Full the fixed-order ablation.
+    # Default = every config: Full-Routed is the main method; Full, NoGraph, NoValidator and Single-Agent are ablations.
     parser.add_argument("--configs", default=",".join(CONFIGS))
     parser.add_argument("--runs", type=int, default=1, choices=range(1, 6), metavar="1-5",
-                        help="repeat B2/Full/Full-Routed this many times on the same snapshot (B0/B1 run once)")
+                        help="repeat every LLM config this many times on the same snapshot (B0/B1 run once)")
     parser.add_argument("--summarize-only", action="store_true", help="recompute summary (e.g. after manual scores)")
     parser.add_argument("--mark-stale", metavar="CONFIGS", default="",
                         help="mark saved rows of these configs as stale (listed, not aggregated) until they are re-run")

@@ -10,7 +10,7 @@ type Aggregate = { config: string; split?: string; difficulty?: string; n: numbe
   mechanism_score: number | null };
 type Results = { generated_at: string; git_commit: string; rows: Row[];
   summary: { by_config_split: Aggregate[]; by_config_difficulty: Aggregate[]; note: string; warnings?: string[]; stale?: { case: string; config: string; split: string; stale: string }[] } };
-const CONFIGS = ['B0', 'B1', 'B2', 'Full', 'Full-Routed'];
+const CONFIGS = ['B0', 'B1', 'B2', 'Single-Agent', 'Full', 'Full-Routed-NoGraph', 'Full-Routed-NoValidator', 'Full-Routed'];
 const pct = (value: number) => `${Math.round(value * 100)}%`;
 const num = (value: number | null, digits = 2) => (value === null || value === undefined ? '—' : value.toFixed(digits));
 
@@ -49,7 +49,7 @@ export default function ResultsPage() {
 
   return <main className="results-page">
     <header className="results-top"><a href="/"><Icon name="back" size={14} />Bàn điều tra</a><span className="tag">Experiment A</span></header>
-    <span className="eyebrow">Kết quả thực nghiệm</span><h1>So sánh B0 · B1 · B2 · Full · Full-Routed</h1>
+    <span className="eyebrow">Kết quả thực nghiệm</span><h1>So sánh B0 · B1 · B2 · Full-Routed và các ablation</h1>
     {!results ? <p className="muted">{message}</p> : <>
       <p className="meta">Tạo lúc {new Date(results.generated_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} · commit <code>{results.git_commit.slice(0, 10)}</code></p>
       <p className="note">{results.summary.note} Dev và test được tách riêng; chỉ tập test phản ánh cấu hình đã khóa.</p>
