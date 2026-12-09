@@ -5,5 +5,5 @@ paymentFailure,dev,easy,B2,1,payment,kafka > checkout > payment > frontend > fro
 adHighCpu,dev,hard,B0,1,ad,email > shipping > ad > product-catalog > frontend-proxy,3,,0,0,16.765,False,False,0,,,,
 adHighCpu,dev,hard,B1,1,ad,ad > email > shipping > product-catalog > payment,1,,0,0,16.765,True,False,0,,,,
 adHighCpu,dev,hard,B2,1,ad,kafka > checkout > cart > recommendation > ad,5,1.0,1,5670,39.922,True,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0
-paymentFailure,dev,easy,Full-Routed,1,payment,payment > shipping > product-catalog > frontend-proxy > checkout,1,0.8,7,16684,107.359,True,True,0,groq:openai/gpt-oss-120b,0.8,0,0.0
-adHighCpu,dev,hard,Full-Routed,1,ad,ad > email > shipping > product-catalog > payment,1,1.0,11,18629,134.828,True,True,0,groq:openai/gpt-oss-120b,1.0,0,0.0
+paymentFailure,dev,easy,Full-Routed,1,payment,payment > shipping > product-catalog > frontend-proxy > checkout,1,1.0,11,27034,150.173,False,False,0,groq:openai/gpt-oss-120b,0.25,1,0.5
+adHighCpu,dev,hard,Full-Routed,1,ad,ad > email > shipping > product-catalog > payment,1,1.0,11,21621,160.875,False,False,0,groq:openai/gpt-oss-120b,0.5,2,0.0
