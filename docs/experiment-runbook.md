@@ -147,7 +147,6 @@ Cùng snapshot, model (`single_groq`), tool, ngân sách và `validate_report` v
 
 Không chạy mặc định. Chạy riêng: `python -B -m eval.run --split dev --configs Full-Routed` (lời gọi lưu ở `datasets/runs/<ca>/Full-Routed-*.json`). So sánh với Full trong cùng bảng, báo cáo là ablation thăm dò.
 
-**Full-Routed-NoGraph** (ablation đo đóng góp của đồ thị): giống hệt Full-Routed nhưng agent không thấy manh mối đồ thị nào: không `error_frontier`, không `growing_links`, không `get_neighbors`, router dùng prompt không nhắc đồ thị, và validator bỏ bước kiểm đường lan truyền. Top-5 của B1 giữ nguyên (B1 vẫn dùng `P_prop`). Các cột chất lượng báo cáo vẫn tính với đồ thị như mọi cấu hình khác, để so sánh công bằng. Chạy: `python -B -m eval.run --split dev --configs Full-Routed,Full-Routed-NoGraph`. Chênh lệch giữa hai dòng này là phần đóng góp của đồ thị cho agent.
 
 ## Ghi chú
 

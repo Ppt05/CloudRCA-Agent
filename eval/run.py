@@ -1,7 +1,7 @@
 """Run B0/B1/B2/Full on frozen case snapshots and write datasets/results/.
 
     .\\.venv\\Scripts\\python.exe -B -m eval.run --split dev --configs B0,B1,B2,Full
-    .\\.venv\\Scripts\\python.exe -B -m eval.run --split dev --configs Full-Routed,Full-Routed-NoGraph
+    .\\.venv\\Scripts\\python.exe -B -m eval.run --split dev --configs Full-Routed
     .\\.venv\\Scripts\\python.exe -B -m eval.run --summarize-only
     .\\.venv\\Scripts\\python.exe -B -m eval.run --rescore    # report-quality columns from saved runs, no LLM
 
@@ -26,10 +26,9 @@ from eval.metrics import (ac_at_k, accuracy_per_1k_tokens, avg_at_k, citation_va
                           hit_rank, propagation_validity, rank_full, root_source_types)
 
 ROOT = Path(__file__).parents[1] / "datasets"
-CONFIGS = ("B0", "B1", "B2", "Full", "Full-Routed", "Full-Routed-NoGraph")
-# Full-Routed: LLM router picks each step. Full-Routed-NoGraph: same, without call-graph leads for the agents
-# (no error_frontier, growing_links, get_neighbors, no propagation-path check). Report metrics stay identical.
-AGENT_CONFIGS = {"Full", "Full-Routed", "Full-Routed-NoGraph"}
+CONFIGS = ("B0", "B1", "B2", "Full", "Full-Routed")
+# Full-Routed (main method): an LLM router picks each step. Full: the same agents in a fixed order.
+AGENT_CONFIGS = {"Full", "Full-Routed"}
 EVAL_SESSION_SECONDS = 900
 
 
@@ -109,8 +108,7 @@ def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT) -> d
             budget, calls = _llm(settings, log)
             tools = SnapshotTools(correlation, payload, budget, nullcontext, lambda *args: None)
             started = time.monotonic()
-            report = investigate(payload, correlation, calls, tools, lambda *args: None, routed=config != "Full",
-                                 graph_leads=config != "Full-Routed-NoGraph")
+            report = investigate(payload, correlation, calls, tools, lambda *args: None, routed=config == "Full-Routed")
             ranking, fallback = rank_full(report, correlation["b1"]["ranking"])
             draft = _first_draft(log, "synthesizer")
             row(config, ranking, seconds=b1_seconds + time.monotonic() - started, calls=log,

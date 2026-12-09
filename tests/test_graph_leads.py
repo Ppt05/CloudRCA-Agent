@@ -1,4 +1,4 @@
-"""get_neighbors tool, Full-Routed-NoGraph ablation, and the per-investigation method switch."""
+"""get_neighbors tool, graph leads in Full-Routed, the investigation path and the method switch."""
 
 import json
 import unittest
@@ -53,13 +53,13 @@ class NeighborsToolTests(unittest.TestCase):
         self.assertEqual(set(view["downstream"][0]), {"caller", "callee", "calls", "errors", "error_increase", "evidence_ids"})
 
 
-class NoGraphAblationTests(unittest.TestCase):
+class GraphLeadTests(unittest.TestCase):
     def setUp(self):
         self.payload = demo_request()
         self.data = analyze_input(self.payload)
         self.names = [row["service"] for row in self.data["b1"]["ranking"]][:2]
 
-    def run_with(self, graph_leads):
+    def run_with(self, _unused=True):
         budget, seen, names = Budget(), [], self.names
         replies = [{"action": "trace", "hypothesis_id": "H1"}, {"action": "synthesize"}]
 
@@ -79,15 +79,8 @@ class NoGraphAblationTests(unittest.TestCase):
                 return {"content": json.dumps({"findings": []})}
 
         tools = SnapshotTools(self.data, self.payload, budget, nullcontext, lambda *args: None)
-        report = investigate(self.payload, self.data, Calls(), tools, lambda *args: None, routed=True, graph_leads=graph_leads)
+        report = investigate(self.payload, self.data, Calls(), tools, lambda *args: None, routed=True)
         return report, seen
-
-    def test_no_graph_hides_every_graph_lead(self):
-        report, seen = self.run_with(False)
-        text = json.dumps([(body, prompt) for _, body, prompt in seen])
-        for word in ("error_frontier", "growing_links", "neighbors", "\"dependencies\""):
-            self.assertNotIn(word, text)
-        self.assertFalse(report["budget"]["graph_leads"])
 
     def test_with_graph_the_router_and_trace_agent_see_leads(self):
         report, seen = self.run_with(True)
@@ -95,12 +88,6 @@ class NoGraphAblationTests(unittest.TestCase):
         trace = next(body for role, body, _ in seen if role == "trace")
         self.assertIn("error_frontier", router)
         self.assertIn("neighbors", trace["observations"])
-        self.assertTrue(report["budget"]["graph_leads"])
-
-    def test_no_graph_only_for_routed(self):
-        with self.assertRaises(ValueError):
-            investigate(self.payload, self.data, None, SimpleNamespace(services=set()), lambda *a: None,
-                        routed=False, graph_leads=False)
 
 
 class MethodFieldTests(unittest.TestCase):
@@ -115,12 +102,8 @@ class MethodFieldTests(unittest.TestCase):
         self.assertEqual(live.method, "full_routed")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class InvestigationPathTests(unittest.TestCase):
-    setUp, run_with = NoGraphAblationTests.setUp, NoGraphAblationTests.run_with
+    setUp, run_with = GraphLeadTests.setUp, GraphLeadTests.run_with
 
     def test_report_lists_steps_with_service_round_and_verdicts(self):
         report, _ = self.run_with(True)
@@ -132,7 +115,6 @@ class InvestigationPathTests(unittest.TestCase):
         self.assertEqual(first["findings"], [])
         self.assertIsInstance(path["error_frontier"], list)
 
-    def test_no_graph_path_has_no_leads(self):
-        report, _ = self.run_with(False)
-        self.assertEqual(report["investigation"]["error_frontier"], [])
-        self.assertEqual(report["investigation"]["growing_links"], [])
+
+if __name__ == "__main__":
+    unittest.main()

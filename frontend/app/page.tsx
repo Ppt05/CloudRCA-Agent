@@ -12,7 +12,7 @@ type Claim = { text: string; evidence_ids: string[]; service?: string; mechanism
 type Finding = { verdict?: string; text?: string; evidence_ids?: string[] };
 type PathStep = { action: string; hypothesis_id?: string; service?: string; round?: number; findings?: Finding[]; confirmed?: string; forced?: boolean };
 type GraphLink = { caller: string; callee: string; errors: { W: number; B: number }; error_increase: number; evidence_ids: string[] };
-type InvestigationPath = { method: string; graph_leads: boolean; hypotheses: { hypothesis_id: string; service: string; mechanism: string }[];
+type InvestigationPath = { method: string; hypotheses: { hypothesis_id: string; service: string; mechanism: string }[];
   steps: PathStep[]; stop_reason: string | null; error_frontier: { service: string; error_spans_W: number; error_spans_B: number }[]; growing_links: GraphLink[] };
 const ACTION_LABEL: Record<string, string> = { trace: 'Agent trace', context: 'Agent logs/metric', replan: 'Lập lại giả thuyết', synthesize: 'Dừng, viết báo cáo' };
 const VERDICT_LABEL: Record<string, string> = { supports: 'ủng hộ', refutes: 'bác bỏ', inconclusive: 'chưa rõ' };
@@ -147,7 +147,7 @@ export default function Desk() {
   function PathView({ path }: { path: InvestigationPath }) {
     const hypothesis = (id?: string, service?: string) => service ?? path.hypotheses.find(item => item.hypothesis_id === id)?.service;
     return <section className="panel path" aria-label="Đường điều tra">
-      <div className="section-top"><h2>Đường điều tra</h2><span className="tag">{path.method === 'full_routed' ? 'Full-Routed' : 'Full'}{path.graph_leads ? '' : ' · không dùng đồ thị'}</span></div>
+      <div className="section-top"><h2>Đường điều tra</h2><span className="tag">{path.method === 'full_routed' ? 'Full-Routed' : 'Full'}</span></div>
       <p className="hint"><Icon name="info" size={14} />Các bước agent đã chọn và kết quả từng bước. Manh mối từ đồ thị chỉ để chọn chỗ điều tra, không phải bằng chứng nguyên nhân.</p>
       {path.hypotheses.length > 0 && <><h3>Giả thuyết</h3><ul className="plain">{path.hypotheses.map(item => <li key={item.hypothesis_id}><code>{item.hypothesis_id}</code> <b>{item.service}</b> · {item.mechanism}</li>)}</ul></>}
       {(path.error_frontier.length > 0 || path.growing_links.length > 0) && <><h3>Manh mối từ đồ thị</h3><ul className="plain">

@@ -29,7 +29,7 @@ flowchart TD
     FB --> REP
 ```
 
-Biến thể **Full** (cố định) chạy cùng các agent nhưng theo thứ tự cứng: coordinator → trace → logs/context → re-plan tối đa 1 vòng → synthesizer. **Full-Routed** là phương pháp chính; Full giữ lại để làm ablation. **Full-Routed-NoGraph** chạy như Full-Routed nhưng tắt mọi manh mối đồ thị cho agent, để đo riêng phần đóng góp của đồ thị. Trên UI, khi chọn chế độ *LLM thật + record* có ô **Phương pháp** để chọn Full-Routed (mặc định) hoặc Full; replay luôn dùng phương pháp của phiên đã record. Dưới báo cáo có khung **Đường điều tra**: các giả thuyết, manh mối từ đồ thị (error frontier, cạnh có lỗi tăng), từng bước router đã chọn và kết luận của agent ở bước đó; trên sơ đồ gọi, service frontier có viền vàng và cạnh lỗi tăng được tô vàng.
+Biến thể **Full** (cố định) chạy cùng các agent nhưng theo thứ tự cứng: coordinator → trace → logs/context → re-plan tối đa 1 vòng → synthesizer. **Full-Routed** là phương pháp chính; Full giữ lại để làm ablation. Trên UI, khi chọn chế độ *LLM thật + record* có ô **Phương pháp** để chọn Full-Routed (mặc định) hoặc Full; replay luôn dùng phương pháp của phiên đã record. Dưới báo cáo có khung **Đường điều tra**: các giả thuyết, manh mối từ đồ thị (error frontier, cạnh có lỗi tăng), từng bước router đã chọn và kết luận của agent ở bước đó; trên sơ đồ gọi, service frontier có viền vàng và cạnh lỗi tăng được tô vàng.
 
 | Bước | Diễn ra ở đâu | Việc gì |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ Biến thể **Full** (cố định) chạy cùng các agent nhưng theo thứ t
 | **D9** | `backend/agents.py` (`validate_report`) | Synthesizer viết báo cáo, có một lượt sửa schema/citation. Validator gỡ phát biểu sai citation; gỡ citation metric không cao hơn baseline; gỡ phát biểu lan truyền nếu không có span lỗi trong W hoặc không có cạnh gọi quan sát được giữa các service được dẫn. Báo cáo chỉ bị đánh *partial* khi thiếu root cause hoặc có citation bịa/ngoài phạm vi; bước lan truyền bị gỡ được đếm riêng (`validation.propagation_removed`). |
 | **D10** | `backend/worker.py`, `/api/investigations/{id}/report`, `/api/evidence/{id}` | Lưu báo cáo, từng lượt LLM (hash request đã che, usage, quyết định của router). UI hiển thị báo cáo, đồ thị service và mở evidence khi bấm chip. |
 | **E1** | `scripts/experiment/inject.py` | Người vận hành bật một cờ lỗi trong flagd (vd `cartFailure`) và ghi `t_on`/`t_off` vào nhãn ở `datasets/labels` (không đưa cho agent). |
-| **E2** | `scripts/experiment/export.py` → `eval/run.py` | Chụp snapshot từng ca, chạy B0 / B1 / B2 / Full / Full-Routed / Full-Routed-NoGraph, ghi `datasets/results`, trang `/results` hiển thị. |
+| **E2** | `scripts/experiment/export.py` → `eval/run.py` | Chụp snapshot từng ca, chạy B0 / B1 / B2 / Full / Full-Routed, ghi `datasets/results`, trang `/results` hiển thị. |
 
 ## Các agent và model
 
@@ -96,7 +96,7 @@ Không có key vẫn chạy được chế độ **Chỉ B1** và **replay** cas
 3. Chạy đánh giá (Full-Routed không nằm trong mặc định, thêm vào `--configs`):
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m eval.run --split dev --configs B0,B1,B2,Full,Full-Routed,Full-Routed-NoGraph
+.\.venv\Scripts\python.exe -B -m eval.run --split dev --configs B0,B1,B2,Full,Full-Routed
 # tính lại chỉ số chất lượng báo cáo từ kết quả đã có, không gọi LLM:
 .\.venv\Scripts\python.exe -B -m eval.run --rescore
 ```
@@ -123,7 +123,7 @@ Set-Location frontend; npm.cmd run test:unit; npm.cmd run test:e2e
 ```text
 backend/     FastAPI, worker, LangGraph agents, LLM adapter, migrations
 shared/      capture, snapshot, trace stats, B1, correlation, redaction
-eval/        chạy B0/B1/B2/Full/Full-Routed(-NoGraph) và tính chỉ số
+eval/        chạy B0/B1/B2/Full/Full-Routed và tính chỉ số
 frontend/    Next.js (trang điều tra và /results)
 scripts/     launcher demo, smoke test, công cụ thực nghiệm (discover, inject, export)
 datasets/    cấu hình capture; snapshots/, runs/, labels/ không vào Git
