@@ -1,7 +1,9 @@
-case,split,difficulty,config,truth,ranking,hit_rank,citation_validity,llm_calls,total_tokens,seconds,partial,full_fallback,llm_fallbacks,stale
-paymentFailure,dev,easy,B0,payment,checkout > frontend > payment > frontend-proxy > ad,3,,0,0,17.563,False,False,,
-paymentFailure,dev,easy,B1,payment,payment > shipping > product-catalog > frontend-proxy > checkout,1,,0,0,17.563,True,False,,
-adHighCpu,dev,hard,B0,ad,email > shipping > ad > product-catalog > frontend-proxy,3,,0,0,7.406,False,False,,
-adHighCpu,dev,hard,B1,ad,ad > email > shipping > product-catalog > payment,1,,0,0,7.406,True,False,,
-paymentFailure,dev,easy,B2,payment,,,,1,0,245.578,True,False,0,"chạy bằng pipeline cũ, cần chạy lại"
-adHighCpu,dev,hard,B2,ad,,,,1,0,255.0,True,False,0,"chạy bằng pipeline cũ, cần chạy lại"
+case,split,difficulty,config,run,truth,ranking,hit_rank,citation_validity,llm_calls,total_tokens,seconds,partial,full_fallback,llm_fallbacks,models,claims_removed_rate,root_source_types,propagation_validity
+paymentFailure,dev,easy,B0,1,payment,checkout > frontend > payment > frontend-proxy > ad,3,,0,0,18.625,False,False,0,,,,
+paymentFailure,dev,easy,B1,1,payment,payment > shipping > product-catalog > frontend-proxy > checkout,1,,0,0,18.625,True,False,0,,,,
+paymentFailure,dev,easy,B2,1,payment,kafka > checkout > payment > frontend > frontend-proxy,3,0.9166666666666666,1,7016,22.11,True,False,0,groq:openai/gpt-oss-120b,0.6666666666666666,1,0.0
+paymentFailure,dev,easy,Full-Routed,1,payment,payment > shipping > product-catalog > frontend-proxy > checkout,1,1.0,10,21329,172.687,True,True,0,groq:openai/gpt-oss-120b,0.0,0,1.0
+adHighCpu,dev,hard,B0,1,ad,email > shipping > ad > product-catalog > frontend-proxy,3,,0,0,16.765,False,False,0,,,,
+adHighCpu,dev,hard,B1,1,ad,ad > email > shipping > product-catalog > payment,1,,0,0,16.765,True,False,0,,,,
+adHighCpu,dev,hard,B2,1,ad,kafka > checkout > cart > recommendation > ad,5,1.0,1,5670,39.922,True,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0
+adHighCpu,dev,hard,Full-Routed,1,ad,ad > email > shipping > product-catalog > payment,1,1.0,9,17324,149.546,False,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0

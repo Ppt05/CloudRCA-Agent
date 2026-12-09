@@ -8,12 +8,7 @@ n = số dòng (ca × lần chạy); Lần = số lần chạy.
 
 | Cấu hình | Tập | n | Lần | AC@1 | AC@3 | Avg@5 | Citation | Token | Giây | Partial | Cơ chế | Removed | Root types | Propagation | AC@1/1K tok | Fallback B1 | AC@1 self (n) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| B0 | dev | 2 | 1 | 0.00 | 1.00 | 0.60 | - | 0 | 12.48 | 0.00 | - | - | - | - | - | - | - |
-| B1 | dev | 2 | 1 | 1.00 | 1.00 | 1.00 | - | 0 | 12.48 | 1.00 | - | - | - | - | - | - | - |
-
-## Kết quả cũ, không tính vào bảng trên
-
-Các dòng dưới đây chạy bằng pipeline trước khi sửa (token không được ghi, báo cáo luôn partial), nên không dùng được để so sánh. Cần chạy lại:
-
-- paymentFailure (dev) · B2: chạy bằng pipeline cũ, cần chạy lại
-- adHighCpu (dev) · B2: chạy bằng pipeline cũ, cần chạy lại
+| B0 | dev | 2 | 1 | 0.00 | 1.00 | 0.60 | - | 0 | 17.7 | 0.00 | - | - | - | - | - | - | - |
+| B1 | dev | 2 | 1 | 1.00 | 1.00 | 1.00 | - | 0 | 17.7 | 1.00 | - | - | - | - | - | - | - |
+| B2 | dev | 2 | 1 | 0.00 | 0.50 | 0.40 | 0.96 | 6343 | 31.02 | 1.00 | 1 | 0.58 | 1 | 0.00 | 0.00 | - | - |
+| Full-Routed | dev | 2 | 1 | 1.00 | 1.00 | 1.00 | 1.00 | 19326.5 | 161.12 | 0.50 | - | 0.25 | 0.50 | 0.50 | 0.05 | 0.50 | 1.00 (1) |

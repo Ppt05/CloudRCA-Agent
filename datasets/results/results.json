@@ -1,12 +1,13 @@
 {
- "generated_at": "2026-12-09T12:22:20+00:00",
- "git_commit": "8c58f03d951f786bf4afef873c5f9b548a333ba7",
+ "generated_at": "2026-12-09T12:52:28+00:00",
+ "git_commit": "163e19bc6d3cb4da616f9fcb986864a1fe0786c0",
  "rows": [
   {
    "case": "paymentFailure",
    "split": "dev",
    "difficulty": "easy",
    "config": "B0",
+   "run": 1,
    "truth": "payment",
    "ranking": [
     "checkout",
@@ -19,15 +20,18 @@
    "citation_validity": null,
    "llm_calls": 0,
    "total_tokens": 0,
-   "seconds": 17.563,
+   "seconds": 18.625,
    "partial": false,
-   "full_fallback": false
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": []
   },
   {
    "case": "paymentFailure",
    "split": "dev",
    "difficulty": "easy",
    "config": "B1",
+   "run": 1,
    "truth": "payment",
    "ranking": [
     "payment",
@@ -40,15 +44,76 @@
    "citation_validity": null,
    "llm_calls": 0,
    "total_tokens": 0,
-   "seconds": 17.563,
+   "seconds": 18.625,
    "partial": true,
-   "full_fallback": false
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": []
+  },
+  {
+   "case": "paymentFailure",
+   "split": "dev",
+   "difficulty": "easy",
+   "config": "B2",
+   "run": 1,
+   "truth": "payment",
+   "ranking": [
+    "kafka",
+    "checkout",
+    "payment",
+    "frontend",
+    "frontend-proxy"
+   ],
+   "hit_rank": 3,
+   "citation_validity": 0.9166666666666666,
+   "llm_calls": 1,
+   "total_tokens": 7016,
+   "seconds": 22.11,
+   "partial": true,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.6666666666666666,
+   "root_source_types": 1,
+   "propagation_validity": 0.0
+  },
+  {
+   "case": "paymentFailure",
+   "split": "dev",
+   "difficulty": "easy",
+   "config": "Full-Routed",
+   "run": 1,
+   "truth": "payment",
+   "ranking": [
+    "payment",
+    "shipping",
+    "product-catalog",
+    "frontend-proxy",
+    "checkout"
+   ],
+   "hit_rank": 1,
+   "citation_validity": 1.0,
+   "llm_calls": 10,
+   "total_tokens": 21329,
+   "seconds": 172.687,
+   "partial": true,
+   "full_fallback": true,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.0,
+   "root_source_types": 0,
+   "propagation_validity": 1.0
   },
   {
    "case": "adHighCpu",
    "split": "dev",
    "difficulty": "hard",
    "config": "B0",
+   "run": 1,
    "truth": "ad",
    "ranking": [
     "email",
@@ -61,15 +126,18 @@
    "citation_validity": null,
    "llm_calls": 0,
    "total_tokens": 0,
-   "seconds": 7.406,
+   "seconds": 16.765,
    "partial": false,
-   "full_fallback": false
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": []
   },
   {
    "case": "adHighCpu",
    "split": "dev",
    "difficulty": "hard",
    "config": "B1",
+   "run": 1,
    "truth": "ad",
    "ranking": [
     "ad",
@@ -82,43 +150,69 @@
    "citation_validity": null,
    "llm_calls": 0,
    "total_tokens": 0,
-   "seconds": 7.406,
-   "partial": true,
-   "full_fallback": false
-  },
-  {
-   "case": "paymentFailure",
-   "split": "dev",
-   "difficulty": "easy",
-   "config": "B2",
-   "truth": "payment",
-   "ranking": [],
-   "hit_rank": null,
-   "citation_validity": null,
-   "llm_calls": 1,
-   "total_tokens": 0,
-   "seconds": 245.578,
+   "seconds": 16.765,
    "partial": true,
    "full_fallback": false,
    "llm_fallbacks": 0,
-   "stale": "chạy bằng pipeline cũ, cần chạy lại"
+   "models": []
   },
   {
    "case": "adHighCpu",
    "split": "dev",
    "difficulty": "hard",
    "config": "B2",
+   "run": 1,
    "truth": "ad",
-   "ranking": [],
-   "hit_rank": null,
-   "citation_validity": null,
+   "ranking": [
+    "kafka",
+    "checkout",
+    "cart",
+    "recommendation",
+    "ad"
+   ],
+   "hit_rank": 5,
+   "citation_validity": 1.0,
    "llm_calls": 1,
-   "total_tokens": 0,
-   "seconds": 255.0,
+   "total_tokens": 5670,
+   "seconds": 39.922,
    "partial": true,
    "full_fallback": false,
    "llm_fallbacks": 0,
-   "stale": "chạy bằng pipeline cũ, cần chạy lại"
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.5,
+   "root_source_types": 1,
+   "propagation_validity": 0.0
+  },
+  {
+   "case": "adHighCpu",
+   "split": "dev",
+   "difficulty": "hard",
+   "config": "Full-Routed",
+   "run": 1,
+   "truth": "ad",
+   "ranking": [
+    "ad",
+    "email",
+    "shipping",
+    "product-catalog",
+    "payment"
+   ],
+   "hit_rank": 1,
+   "citation_validity": 1.0,
+   "llm_calls": 9,
+   "total_tokens": 17324,
+   "seconds": 149.546,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.5,
+   "root_source_types": 1,
+   "propagation_validity": 0.0
   }
  ],
  "summary": {
@@ -132,7 +226,7 @@
     "Avg@5": 0.6,
     "citation_validity": null,
     "mean_tokens": 0,
-    "mean_seconds": 12.48,
+    "mean_seconds": 17.7,
     "partial_rate": 0.0,
     "mechanism_score": null,
     "claims_removed_rate": null,
@@ -157,7 +251,7 @@
     "Avg@5": 1.0,
     "citation_validity": null,
     "mean_tokens": 0,
-    "mean_seconds": 12.48,
+    "mean_seconds": 17.7,
     "partial_rate": 1.0,
     "mechanism_score": null,
     "claims_removed_rate": null,
@@ -172,23 +266,60 @@
     "AC@1_sd": null,
     "AC@3_sd": null,
     "Avg@5_sd": null
+   },
+   {
+    "config": "B2",
+    "split": "dev",
+    "n": 2,
+    "AC@1": 0.0,
+    "AC@3": 0.5,
+    "Avg@5": 0.4,
+    "citation_validity": 0.9583,
+    "mean_tokens": 6343,
+    "mean_seconds": 31.02,
+    "partial_rate": 1.0,
+    "mechanism_score": 1,
+    "claims_removed_rate": 0.5833,
+    "root_source_types": 1,
+    "propagation_validity": 0.0,
+    "AC@1_per_1k_tokens": 0.0,
+    "fallback_rate": null,
+    "AC@1_self": null,
+    "n_self": null,
+    "runs": 1,
+    "n_cases": 2,
+    "AC@1_sd": null,
+    "AC@3_sd": null,
+    "Avg@5_sd": null
+   },
+   {
+    "config": "Full-Routed",
+    "split": "dev",
+    "n": 2,
+    "AC@1": 1.0,
+    "AC@3": 1.0,
+    "Avg@5": 1.0,
+    "citation_validity": 1.0,
+    "mean_tokens": 19326.5,
+    "mean_seconds": 161.12,
+    "partial_rate": 0.5,
+    "mechanism_score": null,
+    "claims_removed_rate": 0.25,
+    "root_source_types": 0.5,
+    "propagation_validity": 0.5,
+    "AC@1_per_1k_tokens": 0.0517,
+    "fallback_rate": 0.5,
+    "AC@1_self": 1.0,
+    "n_self": 1,
+    "runs": 1,
+    "n_cases": 2,
+    "AC@1_sd": null,
+    "AC@3_sd": null,
+    "Avg@5_sd": null
    }
   ],
   "by_config_difficulty": [],
-  "stale": [
-   {
-    "case": "paymentFailure",
-    "config": "B2",
-    "split": "dev",
-    "stale": "chạy bằng pipeline cũ, cần chạy lại"
-   },
-   {
-    "case": "adHighCpu",
-    "config": "B2",
-    "split": "dev",
-    "stale": "chạy bằng pipeline cũ, cần chạy lại"
-   }
-  ],
+  "stale": [],
   "note": "2 ca có kết quả hiện hành (2 dev, 0 test; danh mục có 6 ca), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.",
   "warnings": []
  }
