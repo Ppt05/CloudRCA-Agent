@@ -1,43 +1,66 @@
 # CloudRCA-Agent
 
-**Phân tích nguyên nhân gốc (RCA) cho sự cố microservice trên Kubernetes, bằng tương quan đồ thị có kiểm chứng cộng với nhiều agent LLM chỉ đọc.**
+**Phân tích nguyên nhân gốc (RCA) cho sự cố microservice trên Kubernetes: đồ thị phụ thuộc dẫn đường cho các agent LLM chỉ đọc, mọi kết luận phải có bằng chứng kiểm chứng được.**
 
-Hệ thống lấy trace, log, metric và Kubernetes events trong một cửa sổ sự cố, đóng băng thành snapshot đã che nhãn, xếp hạng dịch vụ nghi vấn bằng thuật toán tất định (B1), rồi để bốn agent LangGraph điều tra Top-5 và viết báo cáo mà mỗi phát biểu đều trỏ về evidence ID có thật. Môi trường thử là OpenTelemetry Demo chạy trên GKE, lỗi được gây có kiểm soát bằng feature flag của flagd.
-
-![Luồng hoạt động của CloudRCA-Agent](docs/assets/architecture.png)
-
-<sub>Sơ đồ sinh từ [`docs/assets/build_diagram.py`](docs/assets/build_diagram.py) (SVG gốc: [`architecture.svg`](docs/assets/architecture.svg)); dựng lại PNG bằng `node docs/assets/render_png.mjs`. Logo: xem [Ghi nguồn](#ghi-nguồn).</sub>
+Hệ thống lấy trace, log, metric và Kubernetes events trong một cửa sổ sự cố, đóng băng thành snapshot đã che nhãn, dựng đồ thị gọi giữa các service và xếp hạng nghi vấn bằng thuật toán tất định (B1). Sau đó một **router (supervisor) LLM** dùng đồ thị làm manh mối, tự chọn bước điều tra tiếp theo cho agent trace hoặc agent logs/context, dừng khi có giả thuyết được xác nhận, rồi synthesizer viết báo cáo. Validator tất định gỡ mọi phát biểu không có evidence ID hợp lệ, và gỡ cả chuỗi lan truyền không khớp một cạnh gọi có thật trong cửa sổ sự cố. Môi trường thử là OpenTelemetry Demo chạy trên GKE, lỗi được gây có kiểm soát bằng feature flag của flagd.
 
 ## Luồng hoạt động
+
+```mermaid
+flowchart TD
+    U["Người dùng / eval.run"] --> API["FastAPI + hàng đợi PostgreSQL"]
+    API --> W["Worker"]
+    W --> CAP["capture_live: Jaeger, OpenSearch, Prometheus, k8s events (chỉ đọc)"]
+    CAP --> SNAP[("Snapshot đóng băng: cửa sổ W + baseline B, che nhãn, evidence ID")]
+    SNAP --> B1["B0 / B1: xếp hạng tất định, không LLM"]
+    SNAP --> G["Đồ thị gọi: edge_stats, error_frontier"]
+    B1 --> CO
+    G --> CO["Coordinator: đặt tối đa 3 giả thuyết từ Top-5 + manh mối đồ thị"]
+    CO --> R{"Router / supervisor (≤ 6 quyết định)"}
+    R -- "trace" --> TA["Agent trace: find_traces, get_trace, get_service_dependencies"]
+    R -- "logs" --> LA["Agent logs/context: search_logs, templates, metric, k8s"]
+    TA --> R
+    LA --> R
+    R -- "replan (1 lần)" --> CO
+    R -- "đã xác nhận / hết ngân sách" --> S["Synthesizer: viết báo cáo"]
+    S --> V["Validator tất định: citation có thật, thuộc W, ≥ 2 nguồn, đường lan truyền khớp cạnh gọi"]
+    V --> REP["Báo cáo: root cause, propagation, alternatives, gaps"]
+    V -. "không có giả thuyết đứng vững" .-> FB["Fallback Top-5 của B1"]
+    FB --> REP
+```
+
+Biến thể **Full** (cố định) chạy cùng các agent nhưng theo thứ tự cứng: coordinator → trace → logs/context → re-plan tối đa 1 vòng → synthesizer. **Full-Routed** là phương pháp chính; Full giữ lại để làm ablation.
 
 | Bước | Diễn ra ở đâu | Việc gì |
 | --- | --- | --- |
 | **D1** | `frontend/app/page.tsx` → `backend/app.py` | Người dùng đăng nhập, tạo sự cố bằng mô tả trung tính, chọn nguồn: snapshot tổng hợp, snapshot JSON tự nạp, **GKE live** hoặc replay. |
-| **D2** | `backend/database.py` | API ghi investigation vào hàng đợi PostgreSQL. |
-| **D3** | `backend/worker.py` | Worker giữ advisory lock (một worker chạy tại một thời điểm) và nhận việc bằng `FOR UPDATE SKIP LOCKED`. |
-| **D4–D5** | `shared/capture.py` | Với GKE live, worker gọi `capture_live`: đọc Jaeger, OpenSearch, Prometheus và `kubectl get events` (chỉ đọc), chuẩn hoá cửa sổ sự cố W và baseline B, **che chuỗi nhãn đáp án** và redaction secret/email/IP nội bộ, rồi đóng băng thành snapshot. |
-| **D6** | `shared/trace_stats.py`, `shared/b1.py`, `shared/correlation.py` | B0 (thống kê span lỗi) và B1 (đồ thị gọi service, `Σ wᵢ·chỉ số × (1 − λ·P_prop)`) xếp hạng dịch vụ, không gọi LLM. |
-| **D7** | `backend/agents.py` (`build_overview`) | Top-5 của B1 cùng evidence ID được đưa cho coordinator. |
-| **D8** | `backend/agents.py` | Vòng LangGraph: coordinator → trace → logs/context → (re-plan tối đa 1 vòng) → synthesizer, có một lượt sửa schema/citation. |
-| **D9** | `backend/worker.py` | Lưu báo cáo (root cause, propagation, alternatives, gaps) và từng lượt gọi LLM (hash request đã che, usage). |
-| **D10** | `/api/investigations/{id}/report`, `/api/evidence/{id}` | UI hiển thị báo cáo, đồ thị dịch vụ, và mở bản ghi evidence đã che khi bấm vào chip. |
+| **D2–D3** | `backend/database.py`, `backend/worker.py` | API ghi investigation vào hàng đợi PostgreSQL; worker giữ advisory lock và nhận việc bằng `FOR UPDATE SKIP LOCKED`. |
+| **D4–D5** | `shared/capture.py` | Với GKE live, `capture_live` đọc Jaeger, OpenSearch, Prometheus và `kubectl get events` (chỉ đọc), chuẩn hoá cửa sổ W và baseline B, **che chuỗi nhãn đáp án**, redaction secret/email/IP nội bộ, rồi đóng băng thành snapshot. |
+| **D6** | `shared/trace_stats.py`, `shared/b1.py`, `shared/correlation.py` | B0 (thống kê span lỗi) và B1 (`Σ wᵢ·chỉ số × (1 − λ·P_prop)` trên đồ thị gọi) xếp hạng service, không gọi LLM. |
+| **D7** | `backend/agents.py` (`edge_stats`, `error_frontier`, `build_overview`) | Mỗi cạnh gọi có số call và số lỗi ở W và B, mức tăng lỗi và evidence ID. *Error frontier* là các service có lỗi tăng mà không service nào nó gọi tăng lỗi. Top-5 B1 cùng các manh mối này được đưa cho coordinator, ghi rõ là manh mối chứ không phải bằng chứng. |
+| **D8** | `backend/agents.py` (`investigate(..., routed=True)`) | Router chọn bước kế tiếp (trace, logs, replan, stop), ưu tiên frontier và cạnh có lỗi tăng; chọn sai hoặc lặp thì rơi về bước chưa kiểm kế tiếp (`router_fallback`). Dừng ngay khi có giả thuyết được xác nhận. |
+| **D9** | `backend/agents.py` (`validate_report`) | Synthesizer viết báo cáo, có một lượt sửa schema/citation. Validator gỡ phát biểu sai citation, và gỡ phát biểu lan truyền nếu không có span lỗi trong W hoặc không có cạnh gọi quan sát được giữa các service được dẫn. |
+| **D10** | `backend/worker.py`, `/api/investigations/{id}/report`, `/api/evidence/{id}` | Lưu báo cáo, từng lượt LLM (hash request đã che, usage, quyết định của router). UI hiển thị báo cáo, đồ thị service và mở evidence khi bấm chip. |
 | **E1** | `scripts/experiment/inject.py` | Người vận hành bật một cờ lỗi trong flagd (vd `cartFailure`) và ghi `t_on`/`t_off` vào nhãn ở `datasets/labels` (không đưa cho agent). |
-| **E2** | `scripts/experiment/export.py` → `eval/run.py` | Chụp snapshot từng ca, chạy B0 / B1 / B2 / Full, ghi `datasets/results`, trang `/results` hiển thị. |
+| **E2** | `scripts/experiment/export.py` → `eval/run.py` | Chụp snapshot từng ca, chạy B0 / B1 / B2 / Full / Full-Routed, ghi `datasets/results`, trang `/results` hiển thị. |
 
 ## Các agent và model
 
-Agent chỉ có 9 công cụ đọc snapshot (`find_traces`, `get_trace`, `get_service_dependencies`, `search_logs`, `get_log_templates`, `query_metric`, `get_k8s_context`, `get_k8s_events`, `get_evidence`), không có shell, quyền ghi hay Secret.
+Agent chỉ có 9 công cụ đọc snapshot (`find_traces`, `get_trace`, `get_service_dependencies`, `search_logs`, `get_log_templates`, `query_metric`, `get_k8s_context`, `get_k8s_events`, `get_evidence`), không có shell, quyền ghi hay Secret. `get_service_dependencies` trả về số call, số lỗi ở W/B, mức tăng lỗi và evidence ID của từng cạnh.
 
 | Vai trò | Hồ sơ `demo_mixed` (mặc định) | Việc |
 | --- | --- | --- |
-| Coordinator | Gemini (`GEMINI_MODEL`) | Đọc Top-5, đặt tối đa 3 giả thuyết, chọn dịch vụ cần kiểm |
-| Trace | Groq · `openai/gpt-oss-120b` | Kiểm giả thuyết trên trace và quan hệ gọi |
+| Coordinator | Gemini (`GEMINI_MODEL`) | Đọc Top-5 và manh mối đồ thị, đặt tối đa 3 giả thuyết |
+| Router (Full-Routed) | Groq · `openai/gpt-oss-120b` | Chọn bước kế tiếp, dừng khi đã xác nhận |
+| Trace | Groq · `openai/gpt-oss-120b` | Kiểm giả thuyết trên trace và cạnh gọi |
 | Logs / context | OpenRouter key 1 · `nvidia/nemotron-3.5-super-vl:free` | Kiểm trên log template, metric, k8s events |
-| Synthesizer (+ repair, B2) | OpenRouter key 2 · `nvidia/nemotron-3-ultra-550b-a55b:free` | Viết báo cáo, validator kiểm citation |
+| Synthesizer (+ repair, B2) | OpenRouter key 2 · `nvidia/nemotron-3-ultra-550b-a55b:free` | Viết báo cáo; validator kiểm citation và đường lan truyền |
 
-Hồ sơ `single_groq` (`CLOUDRCA_LLM_PROFILE=single_groq`) cho mọi vai trò chạy cùng Groq `openai/gpt-oss-120b`, dùng khi so sánh phương pháp trên cùng một model. Trong `demo_mixed`, lượt Gemini/OpenRouter bị lỗi được thử lại một lần bằng Groq; lỗi bảo mật và vượt ngân sách thì không fallback. HTTP 429/402 dừng ngay và trả báo cáo partial có lý do, không tự nâng gói trả phí. Model OpenRouter cố định `:free` với giá tối đa 0.
+Hồ sơ `single_groq` (`CLOUDRCA_LLM_PROFILE=single_groq`) cho mọi vai trò chạy cùng Groq `openai/gpt-oss-120b`; dùng hồ sơ này khi so sánh các phương pháp để mọi cấu hình chạy cùng một model.
 
-Ngân sách mỗi investigation: 5 phút, 12 lượt LLM (kể cả retry), 20 lượt công cụ, 60.000 byte input.
+**Khi hết quota.** Trong `demo_mixed`, khi Groq báo hết quota ngày, lượt đó tự chuyển sang OpenRouter `openai/gpt-oss-120b:free` (cùng model), rồi tới Gemini; sau lần đầu hết quota, các lượt Groq còn lại của phiên đi thẳng sang provider dự phòng. Mỗi lần chuyển được ghi vào `budget.fallbacks` và vào gaps của báo cáo (`llm_fallback:…`). Trong `single_groq` chế độ này tắt mặc định để giữ một model cho thực nghiệm; bật/tắt bằng `CLOUDRCA_QUOTA_FALLBACK=1/0`. Lượt Gemini/OpenRouter bị lỗi được thử lại một lần bằng Groq; lỗi bảo mật và vượt ngân sách thì không fallback. Không bao giờ tự nâng gói trả phí: model OpenRouter cố định `:free` với giá tối đa 0.
+
+Ngân sách mỗi investigation: 5 phút, 12 lượt LLM (kể cả retry), 30 lượt công cụ, 90.000 byte input, tối đa 6 quyết định của router.
 
 ## Chạy local
 
@@ -60,6 +83,7 @@ OPENROUTER_API_KEY_2=...
 GEMINI_API_KEY=...          # hoặc GOOGLE_API_KEY
 GEMINI_MODEL=gemini-...
 # CLOUDRCA_LLM_PROFILE=single_groq
+# CLOUDRCA_QUOTA_FALLBACK=1     # tự chuyển Groq -> OpenRouter gpt-oss -> Gemini khi hết quota
 # CLOUDRCA_CAPTURE_CONFIG=datasets/experiment-config.json   # bật nguồn GKE live
 ```
 
@@ -69,13 +93,17 @@ Không có key vẫn chạy được chế độ **Chỉ B1** và **replay** cas
 
 1. Port-forward Jaeger, OpenSearch, Prometheus của namespace `depgraph-lab` và tạo `datasets/experiment-config.json` theo [docs/experiment-runbook.md](docs/experiment-runbook.md) (mẫu: `datasets/experiment-config.example.json`).
 2. Gây lỗi và chụp từng ca: `python -m scripts.experiment.inject …`, sau đó `python -m scripts.experiment.export …`.
-3. Chạy đánh giá:
+3. Chạy đánh giá (Full-Routed không nằm trong mặc định, thêm vào `--configs`):
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m eval.run --split dev --configs B0,B1,B2,Full
+.\.venv\Scripts\python.exe -B -m eval.run --split dev --configs B0,B1,B2,Full,Full-Routed
+# tính lại chỉ số chất lượng báo cáo từ kết quả đã có, không gọi LLM:
+.\.venv\Scripts\python.exe -B -m eval.run --rescore
 ```
 
-Chỉ số: AC@1, AC@3, Avg@5, citation validity, token, thời gian, tỉ lệ partial và điểm cơ chế chấm tay. Hiệu chỉnh chỉ trên dev; tập test chạy một lần sau khi khoá cấu hình. Kết quả hiện có (6 ca, mỗi ca 1 lần) chỉ mang tính chỉ báo; xem trang `/results` hoặc `datasets/results/summary.md`.
+Chỉ số xếp hạng: AC@1, AC@3, Avg@5 (theo RCAEval). Chỉ số chất lượng báo cáo: tỉ lệ phát biểu bị validator gỡ, loại nguồn của evidence cho root cause (trace, log, metric, k8s), tỉ lệ chuỗi lan truyền khớp cạnh gọi có thật, AC@1 trên 1.000 token. Với Full và Full-Routed, bảng tách tỉ lệ ca phải rơi về Top-5 của B1 và AC@1 của riêng các ca agent tự kết luận (`AC@1 self (n)`), để không tính công của B1 cho agent. Ngoài ra có token, thời gian, tỉ lệ partial và điểm cơ chế chấm tay. Định nghĩa chi tiết ở [docs/experiment-runbook.md](docs/experiment-runbook.md) mục 4–5.
+
+Hiệu chỉnh chỉ trên dev; tập test chạy một lần sau khi khoá cấu hình. Kết quả hiện có chỉ mang tính chỉ báo; xem trang `/results` hoặc `datasets/results/summary.md`.
 
 ## Triển khai lên Kubernetes
 
@@ -95,7 +123,7 @@ Set-Location frontend; npm.cmd run test:unit; npm.cmd run test:e2e
 ```text
 backend/     FastAPI, worker, LangGraph agents, LLM adapter, migrations
 shared/      capture, snapshot, trace stats, B1, correlation, redaction
-eval/        chạy B0/B1/B2/Full và tính chỉ số
+eval/        chạy B0/B1/B2/Full/Full-Routed và tính chỉ số
 frontend/    Next.js (trang điều tra và /results)
 scripts/     launcher demo, smoke test, công cụ thực nghiệm (discover, inject, export)
 datasets/    cấu hình capture; snapshots/, runs/, labels/ không vào Git
@@ -105,11 +133,12 @@ tests/       unittest + fixture tổng hợp
 
 ## Giới hạn đã biết
 
-- Báo cáo có citation hợp lệ chưa có nghĩa là cơ chế nhân quả đã được chứng minh; quan hệ gọi service hay mất telemetry không được coi là bằng chứng nguyên nhân.
+- Báo cáo có citation hợp lệ chưa có nghĩa là cơ chế nhân quả đã được chứng minh. Cạnh gọi và error frontier chỉ là manh mối để chọn chỗ điều tra; validator chỉ kiểm rằng chuỗi lan truyền *không mâu thuẫn* với đồ thị, không chứng minh nhân quả.
+- Router dùng LLM nên đường điều tra có thể khác nhau giữa các lần chạy; mọi quyết định được ghi lại trong `budget.router_decisions`.
 - Redaction theo mẫu/khoá, chưa bắt được mọi secret không nhãn.
 - Cassette ghi trước khi đổi prompt có thể không replay được.
 - Chi tiết nghiệm thu: [docs/acceptance.md](docs/acceptance.md).
 
 ## Ghi nguồn
 
-Logo trong `docs/assets/logos/` lấy từ [Simple Icons](https://simpleicons.org) v16.40.0 (CC0; riêng logo OpenTelemetry theo CC-BY-4.0 của CNCF) và logo Groq từ [@lobehub/icons-static-svg](https://github.com/lobehub/lobe-icons) (MIT). Các logo là nhãn hiệu của chủ sở hữu tương ứng, dùng ở đây chỉ để nhận diện công nghệ. Font sơ đồ: [Patrick Hand](https://fonts.google.com/specimen/Patrick+Hand) (SIL OFL).
+Sơ đồ PNG cũ (pipeline cố định) vẫn ở `docs/assets/architecture.png`, sinh từ `docs/assets/build_diagram.py`. Logo trong `docs/assets/logos/` lấy từ [Simple Icons](https://simpleicons.org) v16.40.0 (CC0; riêng logo OpenTelemetry theo CC-BY-4.0 của CNCF) và logo Groq từ [@lobehub/icons-static-svg](https://github.com/lobehub/lobe-icons) (MIT). Các logo là nhãn hiệu của chủ sở hữu tương ứng, dùng ở đây chỉ để nhận diện công nghệ. Font sơ đồ: [Patrick Hand](https://fonts.google.com/specimen/Patrick+Hand) (SIL OFL).
