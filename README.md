@@ -29,7 +29,7 @@ flowchart TD
     FB --> REP
 ```
 
-Biến thể **Full** (cố định) chạy cùng các agent nhưng theo thứ tự cứng: coordinator → trace → logs/context → re-plan tối đa 1 vòng → synthesizer. **Full-Routed** là phương pháp chính; Full giữ lại để làm ablation. **Full-Routed-NoGraph** chạy như Full-Routed nhưng tắt mọi manh mối đồ thị cho agent, để đo riêng phần đóng góp của đồ thị. Trên UI, khi chọn chế độ *LLM thật + record* có ô **Phương pháp** để chọn Full-Routed (mặc định) hoặc Full; replay luôn dùng phương pháp của phiên đã record.
+Biến thể **Full** (cố định) chạy cùng các agent nhưng theo thứ tự cứng: coordinator → trace → logs/context → re-plan tối đa 1 vòng → synthesizer. **Full-Routed** là phương pháp chính; Full giữ lại để làm ablation. **Full-Routed-NoGraph** chạy như Full-Routed nhưng tắt mọi manh mối đồ thị cho agent, để đo riêng phần đóng góp của đồ thị. Trên UI, khi chọn chế độ *LLM thật + record* có ô **Phương pháp** để chọn Full-Routed (mặc định) hoặc Full; replay luôn dùng phương pháp của phiên đã record. Dưới báo cáo có khung **Đường điều tra**: các giả thuyết, manh mối từ đồ thị (error frontier, cạnh có lỗi tăng), từng bước router đã chọn và kết luận của agent ở bước đó; trên sơ đồ gọi, service frontier có viền vàng và cạnh lỗi tăng được tô vàng.
 
 | Bước | Diễn ra ở đâu | Việc gì |
 | --- | --- | --- |

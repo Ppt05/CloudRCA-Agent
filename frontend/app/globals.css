@@ -465,3 +465,18 @@ tr.top th{color:var(--indigo);box-shadow:inset 4px 0 0 var(--dusk)}
 .sidebar .logo circle:nth-of-type(3){fill:#fffdf6}
 .sidebar .logo path:nth-of-type(2){stroke:#4c5372}
 .sidebar .logo circle:nth-of-type(1),.sidebar .logo circle:nth-of-type(2),.sidebar .logo circle:nth-of-type(5){fill:#4c5372}
+
+/* Investigation path (Full-Routed router steps and graph leads) */
+.path .path-steps{list-style:none;padding:0;margin:0;counter-reset:step}
+.path .path-steps li{counter-increment:step;position:relative;padding:var(--s2) 0 var(--s3) 34px;border-left:1px solid var(--line);margin-left:11px}
+.path .path-steps li:last-child{border-left-color:transparent}
+.path .path-steps li::before{content:counter(step);position:absolute;left:-12px;top:6px;width:22px;height:22px;border-radius:50%;background:var(--accent-soft);color:var(--accent-ink);font:500 11px/22px var(--mono);text-align:center}
+.path .step-synthesize::before{background:var(--ok-soft);color:var(--ok)}
+.path .step-replan::before{background:var(--warn-soft);color:var(--warn)}
+.path .step-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s2)}
+.path .step-head strong{font-size:13px}
+.path .step-finding{margin-top:var(--s2);font-size:13px;color:var(--ink-2)}
+.verdict{display:inline-block;font:500 11px var(--mono);border-radius:4px;padding:1px 6px;margin-right:var(--s2);background:var(--surface-2);color:var(--muted)}
+.verdict.supports{background:var(--ok-soft);color:var(--ok)}.verdict.refutes{background:var(--bad-soft);color:var(--bad)}.verdict.inconclusive{background:var(--warn-soft);color:var(--warn)}
+.lead{display:inline-block;font:500 10px var(--mono);text-transform:uppercase;border-radius:4px;padding:1px 6px;margin-right:var(--s2);background:#fbefd6;color:#8a6428}
+.sw.frontier{border:2px dashed #e0a43a;background:transparent}.sw.grow{height:6px;background:#e0a43a;opacity:.5}

@@ -117,3 +117,22 @@ class MethodFieldTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InvestigationPathTests(unittest.TestCase):
+    setUp, run_with = NoGraphAblationTests.setUp, NoGraphAblationTests.run_with
+
+    def test_report_lists_steps_with_service_round_and_verdicts(self):
+        report, _ = self.run_with(True)
+        path = report["investigation"]
+        self.assertEqual(path["method"], "full_routed")
+        self.assertEqual([item["hypothesis_id"] for item in path["hypotheses"]], ["H1", "H2"])
+        first = path["steps"][0]
+        self.assertEqual((first["action"], first["service"], first["round"]), ("trace", self.names[0], 1))
+        self.assertEqual(first["findings"], [])
+        self.assertIsInstance(path["error_frontier"], list)
+
+    def test_no_graph_path_has_no_leads(self):
+        report, _ = self.run_with(False)
+        self.assertEqual(report["investigation"]["error_frontier"], [])
+        self.assertEqual(report["investigation"]["growing_links"], [])

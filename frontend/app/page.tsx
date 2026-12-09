@@ -9,7 +9,15 @@ import type { GraphEdge } from './graph';
 type Incident = { id: string; description: string; service: string | null; status: string; created_at: string };
 type Investigation = { id: string; status: string; mode: string; error_code: string | null };
 type Claim = { text: string; evidence_ids: string[]; service?: string; mechanism?: string; confidence?: string };
-type Report = { summary: Claim; root_cause: Claim | null; propagation: Claim[]; alternatives: Claim[]; gaps: string[]; next_steps: string[]; mode: string; method?: string; data_origin: string; llm_used: boolean; models?: { role: string; provider: string; model: string }[]; usage?: { total_tokens: number }; budget: { llm_calls: number; tool_calls: number } };
+type Finding = { verdict?: string; text?: string; evidence_ids?: string[] };
+type PathStep = { action: string; hypothesis_id?: string; service?: string; round?: number; findings?: Finding[]; confirmed?: string; forced?: boolean };
+type GraphLink = { caller: string; callee: string; errors: { W: number; B: number }; error_increase: number; evidence_ids: string[] };
+type InvestigationPath = { method: string; graph_leads: boolean; hypotheses: { hypothesis_id: string; service: string; mechanism: string }[];
+  steps: PathStep[]; stop_reason: string | null; error_frontier: { service: string; error_spans_W: number; error_spans_B: number }[]; growing_links: GraphLink[] };
+const ACTION_LABEL: Record<string, string> = { trace: 'Agent trace', context: 'Agent logs/metric', replan: 'Lập lại giả thuyết', synthesize: 'Dừng, viết báo cáo' };
+const VERDICT_LABEL: Record<string, string> = { supports: 'ủng hộ', refutes: 'bác bỏ', inconclusive: 'chưa rõ' };
+const STOP_LABEL: Record<string, string> = { router_stopped_confirmed: 'đã có giả thuyết được xác nhận', router_stopped_budget: 'hết ngân sách', router_stopped_no_steps: 'không còn bước nào để kiểm' };
+type Report = { summary: Claim; root_cause: Claim | null; propagation: Claim[]; alternatives: Claim[]; gaps: string[]; next_steps: string[]; mode: string; method?: string; investigation?: InvestigationPath; data_origin: string; llm_used: boolean; models?: { role: string; provider: string; model: string }[]; usage?: { total_tokens: number }; budget: { llm_calls: number; tool_calls: number } };
 type Component = { raw_value: number | null; missing_reason: string | null; evidence_ids: string[] };
 type Correlation = { data_origin: string; graph?: { nodes: string[]; edges: GraphEdge[] }; evidence?: Record<string, { error_marked?: boolean }>; b1: { status: string; services: { service: string; score: number | null; partial_score: number | null; components: Record<string, Component> }[] }; gaps: { reason: string; service?: string }[] };
 type Event = { id: number; action: string; summary: string; created_at: string };
@@ -134,6 +142,28 @@ export default function Desk() {
   }
   function ClaimView({ claim }: { claim: Claim }) {
     return <div className="claim"><p>{claim.text}</p><EvidenceButtons ids={claim.evidence_ids} /></div>;
+  }
+
+  function PathView({ path }: { path: InvestigationPath }) {
+    const hypothesis = (id?: string, service?: string) => service ?? path.hypotheses.find(item => item.hypothesis_id === id)?.service;
+    return <section className="panel path" aria-label="Đường điều tra">
+      <div className="section-top"><h2>Đường điều tra</h2><span className="tag">{path.method === 'full_routed' ? 'Full-Routed' : 'Full'}{path.graph_leads ? '' : ' · không dùng đồ thị'}</span></div>
+      <p className="hint"><Icon name="info" size={14} />Các bước agent đã chọn và kết quả từng bước. Manh mối từ đồ thị chỉ để chọn chỗ điều tra, không phải bằng chứng nguyên nhân.</p>
+      {path.hypotheses.length > 0 && <><h3>Giả thuyết</h3><ul className="plain">{path.hypotheses.map(item => <li key={item.hypothesis_id}><code>{item.hypothesis_id}</code> <b>{item.service}</b> · {item.mechanism}</li>)}</ul></>}
+      {(path.error_frontier.length > 0 || path.growing_links.length > 0) && <><h3>Manh mối từ đồ thị</h3><ul className="plain">
+        {path.error_frontier.map(item => <li key={'f' + item.service}><span className="lead frontier">frontier</span><b>{item.service}</b>: span lỗi {item.error_spans_B} → {item.error_spans_W} (B → W), không service nào nó gọi tăng lỗi</li>)}
+        {path.growing_links.map(link => <li key={link.caller + '>' + link.callee}><span className="lead link">cạnh</span>{link.caller} → <b>{link.callee}</b>: lỗi {link.errors.B} → {link.errors.W}<EvidenceButtons ids={link.evidence_ids} /></li>)}
+      </ul></>}
+      {path.steps.length > 0 ? <><h3>Các bước của router</h3><ol className="path-steps">{path.steps.map((step, i) => <li key={i} className={'step-' + step.action}>
+        <div className="step-head"><strong>{ACTION_LABEL[step.action] ?? step.action}</strong>
+          {step.hypothesis_id && <span><code>{step.hypothesis_id}</code> {hypothesis(step.hypothesis_id, step.service)}</span>}
+          {step.round && step.round > 1 && <span className="muted small">vòng {step.round}</span>}
+          {step.confirmed && <span className="verdict supports">xác nhận {step.confirmed}</span>}
+          {step.forced && <span className="muted small">{path.stop_reason ? STOP_LABEL[path.stop_reason] ?? path.stop_reason : 'buộc dừng'}</span>}</div>
+        {step.findings?.map((finding, j) => <div key={j} className="step-finding"><span className={'verdict ' + (finding.verdict ?? '')}>{VERDICT_LABEL[finding.verdict ?? ''] ?? finding.verdict ?? '—'}</span>{finding.text}<EvidenceButtons ids={finding.evidence_ids ?? []} /></div>)}
+        {step.findings && !step.findings.length && <p className="muted small">Agent không đưa ra kết luận.</p>}
+      </li>)}</ol></> : <p className="muted small">Phương pháp Full chạy theo thứ tự cố định: trace rồi logs/metric, có thể lập lại giả thuyết một lần.</p>}
+    </section>;
   }
 
   /* ---------- Login ---------- */
@@ -289,7 +319,9 @@ export default function Desk() {
                 </div>
                 <details><summary>Model theo vai trò</summary><ul className="plain mono">{report.models?.map(item => <li key={item.role + item.provider + item.model}>{item.role}: {item.provider} / {item.model}</li>)}</ul></details>
                 <footer>Citation đã kiểm tra tính toàn vẹn; mức hỗ trợ nhân quả vẫn cần người đối chiếu. · {report.method === 'full_routed' ? 'Full-Routed' : 'Full'} · {report.budget.llm_calls} LLM / {report.budget.tool_calls} tool calls · {report.usage?.total_tokens ?? 'chưa ghi'} token mới</footer>
-              </section> : <section className="panel report-placeholder">
+              </section> : null}
+              {report?.investigation && <PathView path={report.investigation} />}
+              {report ? null : <section className="panel report-placeholder">
                 <h2>{running ? 'Đang điều tra…' : 'Chưa có báo cáo RCA'}</h2>
                 <p>Phiên record/replay chạy các agent LangGraph (Full-Routed: router tự chọn bước) rồi tạo báo cáo tại đây. Chế độ chỉ B1 không tạo báo cáo LLM.</p>
               </section>}
@@ -312,7 +344,9 @@ export default function Desk() {
                 <p className="legend">{COMPONENTS.map(key => <span key={key}><code>{key}</code> {COMPONENT_HINT[key]}</span>)}</p>
                 {correlation.b1.status !== 'complete' && <p className="note">Chưa đủ thành phần: xếp hạng tạm theo các thành phần có dữ liệu; thành phần thiếu không được điền bằng 0 và trọng số không bị chia lại.</p>}
                 {correlation.graph && <><h3>Sơ đồ gọi service</h3><ServiceGraph nodes={correlation.graph.nodes} edges={correlation.graph.edges} evidence={correlation.evidence ?? {}}
-                  partial={Object.fromEntries(ranked.map(row => [row.service, row.value]))} onOpenEvidence={openEvidence} /></>}
+                  partial={Object.fromEntries(ranked.map(row => [row.service, row.value]))} onOpenEvidence={openEvidence}
+                  frontier={report?.investigation?.error_frontier.map(item => item.service) ?? []}
+                  growing={report?.investigation?.growing_links.map(link => link.caller + '>' + link.callee) ?? []} /></>}
               </section>}
 
               {!report && correlation && correlation.gaps.length > 0 && <section className="panel"><h2>Dữ liệu còn thiếu</h2><ul className="plain">{correlation.gaps.map((gap, i) => <li key={i}>{gap.service ? <b>{gap.service}: </b> : null}{gap.reason}</li>)}</ul></section>}

@@ -779,7 +779,9 @@ def investigate(payload, correlation, calls, tools, event, routed=False, graph_l
         else:  # unusable reply: take the next unchecked step in hypothesis order
             notes.append("router_fallback")
             decision = {"action": pending[0][0], "hypothesis_id": pending[0][1]} if pending else {"action": "synthesize"}
-        router_log.append(decision)
+        if "hypothesis_id" in decision:  # service named at decision time: H1..H3 are reused after a re-plan
+            decision["service"] = next(item["service"] for item in hypotheses if item["hypothesis_id"] == decision["hypothesis_id"])
+        router_log.append({**decision, "round": state.get("round", 1)})
         return {"route": decision, "steps": steps + 1}
 
     def focus(state):
@@ -787,6 +789,11 @@ def investigate(payload, correlation, calls, tools, event, routed=False, graph_l
         return hid, next(item["service"] for item in in_scope_hypotheses(state) if item["hypothesis_id"] == hid)
 
     def merged(state, role, value):
+        # The step's own verdicts go on its router_log entry, for the "investigation path" view.
+        if router_log and router_log[-1].get("hypothesis_id") and "findings" not in router_log[-1]:
+            router_log[-1]["findings"] = [{key: _cut(finding.get(key)) if key == "text" else finding.get(key)
+                                           for key in ("verdict", "text", "evidence_ids")}
+                                          for finding in value.get("findings", [])[:3] if isinstance(finding, dict)]
         return {"findings": [*(state.get(role) or {}).get("findings", []), *value.get("findings", [])]}
 
     def routed_trace(state):
@@ -844,8 +851,10 @@ def investigate(payload, correlation, calls, tools, event, routed=False, graph_l
         graph.add_edge("logs_context", "router")
     graph.add_edge("synthesizer", END)
     try:
-        report = graph.compile().invoke({})["report"]
+        final = graph.compile().invoke({})
+        report = final["report"]
     except (BudgetExceeded, ProviderUnavailable, ValueError, KeyError) as error:
+        final = {}
         reason = str(error) if isinstance(error, (BudgetExceeded, ProviderUnavailable)) else "agent_output_invalid"
         report = {"summary": {"text": "Investigation incomplete; inspect the deterministic correlation and source evidence.", "evidence_ids": []},
                   "root_cause": None, "propagation": [], "alternatives": [], "gaps": [reason], "next_steps": ["Check source coverage and retry with available quota."],
@@ -861,4 +870,15 @@ def investigate(payload, correlation, calls, tools, event, routed=False, graph_l
     if routed:
         report["budget"]["router_decisions"] = router_log
         report["budget"]["graph_leads"] = graph_leads
+    # Read-only summary of how the agents searched, for the UI; leads are not evidence of cause.
+    report["investigation"] = {
+        "method": "full_routed" if routed else "full", "graph_leads": graph_leads,
+        "hypotheses": [{key: item.get(key) for key in ("hypothesis_id", "service", "mechanism")}
+                       for item in (final.get("hypotheses") or {}).get("hypotheses", [])],
+        "steps": router_log if routed else [],
+        "stop_reason": next((note for note in notes if note.startswith("router_stopped")), None),
+        "error_frontier": overview.get("error_frontier", []) if graph_leads else [],
+        "growing_links": [{key: row[key] for key in ("caller", "callee", "errors", "error_increase", "evidence_ids")}
+                          for row in sorted(edge_stats(correlation), key=lambda row: -row["error_increase"])
+                          if row["error_increase"] > 0][:3] if graph_leads else []}
     return report
