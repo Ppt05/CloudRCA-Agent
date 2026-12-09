@@ -49,8 +49,10 @@ class RoutedTests(unittest.TestCase):
                          ["coordinator", "router", "trace", "router", "logs_context", "router", "synthesizer"])
         trace = next(body for role, body, _ in seen if role == "trace")
         self.assertEqual(trace["focus"], "H2")
+        neighbors = trace["observations"]["neighbors"]
+        self.assertEqual(neighbors["service"], self.names[1])
         self.assertTrue(all(self.names[1] in (edge["caller"], edge["callee"])
-                            for edge in trace["observations"]["dependencies"]["items"]))
+                            for edge in neighbors["upstream"] + neighbors["downstream"]))
         self.assertIsNone(report.get("incomplete_reason"))
         self.assertEqual([item["action"] for item in report["budget"]["router_decisions"]], ["trace", "context", "synthesize"])
 

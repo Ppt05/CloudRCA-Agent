@@ -8,7 +8,7 @@ import type { GraphEdge } from './graph';
 type Incident = { id: string; description: string; service: string | null; status: string; created_at: string };
 type Investigation = { id: string; status: string; mode: string; error_code: string | null };
 type Claim = { text: string; evidence_ids: string[]; service?: string; mechanism?: string; confidence?: string };
-type Report = { summary: Claim; root_cause: Claim | null; propagation: Claim[]; alternatives: Claim[]; gaps: string[]; next_steps: string[]; mode: string; data_origin: string; llm_used: boolean; models?: { role: string; provider: string; model: string }[]; usage?: { total_tokens: number }; budget: { llm_calls: number; tool_calls: number } };
+type Report = { summary: Claim; root_cause: Claim | null; propagation: Claim[]; alternatives: Claim[]; gaps: string[]; next_steps: string[]; mode: string; method?: string; data_origin: string; llm_used: boolean; models?: { role: string; provider: string; model: string }[]; usage?: { total_tokens: number }; budget: { llm_calls: number; tool_calls: number } };
 type Component = { raw_value: number | null; missing_reason: string | null; evidence_ids: string[] };
 type Correlation = { data_origin: string; graph?: { nodes: string[]; edges: GraphEdge[] }; evidence?: Record<string, { error_marked?: boolean }>; b1: { status: string; services: { service: string; score: number | null; partial_score: number | null; components: Record<string, Component> }[] }; gaps: { reason: string; service?: string }[] };
 type Event = { id: number; action: string; summary: string; created_at: string };
@@ -39,6 +39,7 @@ export default function Desk() {
   const [service, setService] = useState('');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [mode, setMode] = useState('record');
+  const [method, setMethod] = useState('full_routed');
   const [source, setSource] = useState<'snapshot' | 'gke_live'>('snapshot');
   const [liveStart, setLiveStart] = useState('');
   const [liveEnd, setLiveEnd] = useState('');
@@ -151,10 +152,11 @@ export default function Desk() {
             <label>Kết thúc (W tối đa 2 giờ)<input type="datetime-local" value={liveEnd} onChange={e => setLiveEnd(e.target.value)} required /></label>
             <p className="muted live-note">Baseline B tự lấy từ 20 đến 10 phút trước lúc bắt đầu. Nguồn: {sources ? Object.entries(sources).map(([name, state]) => `${name} ${state === 'reachable' ? '✓' : state === 'not_configured' ? '–' : '✗'}`).join(' · ') : 'chưa kiểm tra'}</p></>}
         <label>Chế độ<select value={mode} onChange={e => setMode(e.target.value)}><option value="record">LLM thật + record</option><option value="replay">Replay cassette đã ghi</option><option value="snapshot">Chỉ B1 · không LLM</option></select></label>
+        {mode === 'record' && <label>Phương pháp<select value={method} onChange={e => setMethod(e.target.value)}><option value="full_routed">Full-Routed · router tự chọn bước</option><option value="full">Full · thứ tự cố định</option></select></label>}
         {mode === 'replay' && <label>Investigation đã record<input value={replayOf} onChange={e => setReplayOf(e.target.value)} placeholder="UUID của phiên record" required /></label>}
         <button className="primary" disabled={busy || (source === 'snapshot' ? !snapshot : !liveStart || !liveEnd) || ['running', 'queued'].includes(active?.status || '') || (mode === 'replay' && !replayOf)} onClick={() => run(async () => {
           const body = source === 'gke_live' ? { source: 'gke_live', ...liveWindows(liveStart, liveEnd) } : snapshot;
-          const job = await api(`/incidents/${incident.id}/investigations`, { ...body, mode, replay_of: mode === 'replay' ? replayOf : null });
+          const job = await api(`/incidents/${incident.id}/investigations`, { ...body, mode, method, replay_of: mode === 'replay' ? replayOf : null });
           selectJob({ ...job, mode }); setInvestigations([{ ...job, mode }, ...investigations]);
         })}>Bắt đầu điều tra →</button>
       </section>
@@ -178,7 +180,7 @@ export default function Desk() {
           {report.propagation.length > 0 && <><h3>Diễn biến lan truyền</h3>{report.propagation.map((claim, i) => <ClaimView key={i} claim={claim} />)}</>}
           {report.alternatives.length > 0 && <><h3>Giả thuyết khác</h3>{report.alternatives.map((claim, i) => <ClaimView key={i} claim={claim} />)}</>}
           <h3>Giới hạn dữ liệu</h3><ul>{report.gaps.map((gap, i) => <li key={i}>{gap}</li>)}</ul><h3>Bước tiếp theo</h3><ul>{report.next_steps.map((step, i) => <li key={i}>{step}</li>)}</ul>
-          <details><summary>Model theo vai trò</summary><ul>{report.models?.map(item => <li key={item.role + item.provider + item.model}>{item.role}: {item.provider} / {item.model}</li>)}</ul></details><footer>Citation đã kiểm tra tính toàn vẹn; mức hỗ trợ nhân quả vẫn cần người đối chiếu. · {report.budget.llm_calls} LLM / {report.budget.tool_calls} tool calls · {report.usage?.total_tokens ?? 'chưa ghi'} token mới</footer>
+          <details><summary>Model theo vai trò</summary><ul>{report.models?.map(item => <li key={item.role + item.provider + item.model}>{item.role}: {item.provider} / {item.model}</li>)}</ul></details><footer>Citation đã kiểm tra tính toàn vẹn; mức hỗ trợ nhân quả vẫn cần người đối chiếu. · {report.method === 'full_routed' ? 'Full-Routed' : 'Full'} · {report.budget.llm_calls} LLM / {report.budget.tool_calls} tool calls · {report.usage?.total_tokens ?? 'chưa ghi'} token mới</footer>
         </section> : <section className="card report-placeholder"><h2>Báo cáo xuất hiện tại đây</h2><p>Phiên record/replay sẽ chạy bốn vai trò LangGraph.<br />Chế độ chỉ B1 không tạo báo cáo LLM.</p></section>}
         {!report && correlation && <section className="card"><h2>Dữ liệu còn thiếu</h2><ul>{correlation.gaps.map((gap, i) => <li key={i}>{gap.service ? gap.service + ': ' : ''}{gap.reason}</li>)}</ul></section>}
       </div></div>}

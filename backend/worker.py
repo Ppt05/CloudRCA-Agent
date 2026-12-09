@@ -50,7 +50,7 @@ def _resolve_live(database, settings, job):
         return {**frozen, "mode": "replay", "replay_of": live.replay_of}, []
     database.event(job["id"], "capture", "Capturing W/B telemetry from GKE stores")
     captured = capture_live(settings or load_settings(), live.window, live.baseline)
-    return {**captured["payload"], "mode": live.mode}, captured["gaps"]
+    return {**captured["payload"], "mode": live.mode, "method": live.method}, captured["gaps"]
 
 
 def _run_llm(database, settings, owner, job, payload, result):
@@ -77,7 +77,10 @@ def _run_llm(database, settings, owner, job, payload, result):
     calls = ModelCalls(settings or load_settings(), budget, gate,
                        lambda role, digest, message, usage, error, provider, model: database.save_call(job["id"], role, digest, message, usage, error, provider, model), replay)
     tools = SnapshotTools(result, payload, budget, gate, event)
-    result["_report"] = investigate(payload, result, calls, tools, event)
+    # A cassette only replays under the method it was recorded with.
+    method = (database.input_of(payload.replay_of) or {}).get("method", "full") if payload.mode == "replay" else payload.method
+    result["_report"] = investigate(payload, result, calls, tools, event, routed=method == "full_routed")
+    result["_report"]["method"] = method
     stored_calls = database.calls(job["id"])
     result["llm_used"] = any(call["response"] is not None for call in stored_calls)
     result["mode"] = payload.mode

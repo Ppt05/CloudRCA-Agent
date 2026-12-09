@@ -1,7 +1,7 @@
 """Run B0/B1/B2/Full on frozen case snapshots and write datasets/results/.
 
     .\\.venv\\Scripts\\python.exe -B -m eval.run --split dev --configs B0,B1,B2,Full
-    .\\.venv\\Scripts\\python.exe -B -m eval.run --split dev --configs Full-Routed   # ablation, after the lock
+    .\\.venv\\Scripts\\python.exe -B -m eval.run --split dev --configs Full-Routed,Full-Routed-NoGraph
     .\\.venv\\Scripts\\python.exe -B -m eval.run --summarize-only
     .\\.venv\\Scripts\\python.exe -B -m eval.run --rescore    # report-quality columns from saved runs, no LLM
 
@@ -26,7 +26,10 @@ from eval.metrics import (ac_at_k, accuracy_per_1k_tokens, avg_at_k, citation_va
                           hit_rank, propagation_validity, rank_full, root_source_types)
 
 ROOT = Path(__file__).parents[1] / "datasets"
-CONFIGS = ("B0", "B1", "B2", "Full", "Full-Routed")  # Full-Routed: ablation, LLM router picks each step
+CONFIGS = ("B0", "B1", "B2", "Full", "Full-Routed", "Full-Routed-NoGraph")
+# Full-Routed: LLM router picks each step. Full-Routed-NoGraph: same, without call-graph leads for the agents
+# (no error_frontier, growing_links, get_neighbors, no propagation-path check). Report metrics stay identical.
+AGENT_CONFIGS = {"Full", "Full-Routed", "Full-Routed-NoGraph"}
 EVAL_SESSION_SECONDS = 900
 
 
@@ -100,13 +103,14 @@ def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT) -> d
                 partial=report is None or report["root_cause"] is None or report.get("claims_removed"),
                 quality=report_quality(draft, report, correlation))
             _save_calls(root, case, "B2", log, report)
-        elif config in {"Full", "Full-Routed"}:
+        elif config in AGENT_CONFIGS:
             from backend.agents import SnapshotTools, investigate
             log = []
             budget, calls = _llm(settings, log)
             tools = SnapshotTools(correlation, payload, budget, nullcontext, lambda *args: None)
             started = time.monotonic()
-            report = investigate(payload, correlation, calls, tools, lambda *args: None, routed=config == "Full-Routed")
+            report = investigate(payload, correlation, calls, tools, lambda *args: None, routed=config != "Full",
+                                 graph_leads=config != "Full-Routed-NoGraph")
             ranking, fallback = rank_full(report, correlation["b1"]["ranking"])
             draft = _first_draft(log, "synthesizer")
             row(config, ranking, seconds=b1_seconds + time.monotonic() - started, calls=log,
@@ -137,7 +141,7 @@ def rescore(rows: list[dict], root: Path = ROOT) -> list[dict]:
     for r in rows:
         folder, runs = root / "snapshots" / r["case"], root / "runs" / r["case"]
         calls_path, report_path = runs / f"{r['config']}-calls.json", runs / f"{r['config']}-report.json"
-        if r["config"] not in {"B2", "Full", "Full-Routed"} or not (folder / "request.json").exists() or not calls_path.exists():
+        if r["config"] not in {"B2", *AGENT_CONFIGS} or not (folder / "request.json").exists() or not calls_path.exists():
             out.append(r)
             continue
         if r["case"] not in cache:
@@ -189,7 +193,7 @@ def _aggregate(rows: list[dict], manual_scores: dict) -> dict:
 
 
 def _self_vs_fallback(rows: list[dict]) -> dict:
-    if not rows or not all(r["config"] in {"Full", "Full-Routed"} for r in rows):
+    if not rows or not all(r["config"] in AGENT_CONFIGS for r in rows):
         return {"fallback_rate": None, "AC@1_self": None, "n_self": None}
     own = [r for r in rows if not r.get("full_fallback")]
     return {"fallback_rate": round(sum(bool(r.get("full_fallback")) for r in rows) / len(rows), 4),
@@ -281,7 +285,7 @@ def main() -> None:
     elif not args.summarize_only:
         from backend.config import load_settings
         configs = [c.strip() for c in args.configs.split(",") if c.strip()]
-        settings = load_settings() if {"B2", "Full", "Full-Routed"} & set(configs) else None
+        settings = load_settings() if {"B2", *AGENT_CONFIGS} & set(configs) else None
         for case, spec in CASES.items():
             if args.split != "all" and spec.split != args.split:
                 continue

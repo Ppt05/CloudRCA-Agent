@@ -17,7 +17,7 @@ flowchart TD
     B1 --> CO
     G --> CO["Coordinator: đặt tối đa 3 giả thuyết từ Top-5 + manh mối đồ thị"]
     CO --> R{"Router / supervisor (≤ 6 quyết định)"}
-    R -- "trace" --> TA["Agent trace: find_traces, get_trace, get_service_dependencies"]
+    R -- "trace" --> TA["Agent trace: find_traces, get_trace, get_neighbors"]
     R -- "logs" --> LA["Agent logs/context: search_logs, templates, metric, k8s"]
     TA --> R
     LA --> R
@@ -29,7 +29,7 @@ flowchart TD
     FB --> REP
 ```
 
-Biến thể **Full** (cố định) chạy cùng các agent nhưng theo thứ tự cứng: coordinator → trace → logs/context → re-plan tối đa 1 vòng → synthesizer. **Full-Routed** là phương pháp chính; Full giữ lại để làm ablation.
+Biến thể **Full** (cố định) chạy cùng các agent nhưng theo thứ tự cứng: coordinator → trace → logs/context → re-plan tối đa 1 vòng → synthesizer. **Full-Routed** là phương pháp chính; Full giữ lại để làm ablation. **Full-Routed-NoGraph** chạy như Full-Routed nhưng tắt mọi manh mối đồ thị cho agent, để đo riêng phần đóng góp của đồ thị. Trên UI, khi chọn chế độ *LLM thật + record* có ô **Phương pháp** để chọn Full-Routed (mặc định) hoặc Full; replay luôn dùng phương pháp của phiên đã record.
 
 | Bước | Diễn ra ở đâu | Việc gì |
 | --- | --- | --- |
@@ -38,15 +38,15 @@ Biến thể **Full** (cố định) chạy cùng các agent nhưng theo thứ t
 | **D4–D5** | `shared/capture.py` | Với GKE live, `capture_live` đọc Jaeger, OpenSearch, Prometheus và `kubectl get events` (chỉ đọc), chuẩn hoá cửa sổ W và baseline B, **che chuỗi nhãn đáp án**, redaction secret/email/IP nội bộ, rồi đóng băng thành snapshot. |
 | **D6** | `shared/trace_stats.py`, `shared/b1.py`, `shared/correlation.py` | B0 (thống kê span lỗi) và B1 (`Σ wᵢ·chỉ số × (1 − λ·P_prop)` trên đồ thị gọi) xếp hạng service, không gọi LLM. |
 | **D7** | `backend/agents.py` (`edge_stats`, `error_frontier`, `build_overview`) | Mỗi cạnh gọi có số call và số lỗi ở W và B, mức tăng lỗi và evidence ID. *Error frontier* là các service có lỗi tăng mà không service nào nó gọi tăng lỗi. Top-5 B1 cùng các manh mối này được đưa cho coordinator, ghi rõ là manh mối chứ không phải bằng chứng. |
-| **D8** | `backend/agents.py` (`investigate(..., routed=True)`) | Router chọn bước kế tiếp (trace, logs, replan, stop), ưu tiên frontier và cạnh có lỗi tăng; chọn sai hoặc lặp thì rơi về bước chưa kiểm kế tiếp (`router_fallback`). Dừng ngay khi có giả thuyết được xác nhận. |
+| **D8** | `backend/agents.py` (`investigate(..., routed=True)`) | Router chọn bước kế tiếp (trace, logs, replan, stop), ưu tiên frontier và cạnh có lỗi tăng; mỗi bước trace xem thêm `get_neighbors` của service đang xét; chọn sai hoặc lặp thì rơi về bước chưa kiểm kế tiếp (`router_fallback`). Dừng ngay khi có giả thuyết được xác nhận. |
 | **D9** | `backend/agents.py` (`validate_report`) | Synthesizer viết báo cáo, có một lượt sửa schema/citation. Validator gỡ phát biểu sai citation, và gỡ phát biểu lan truyền nếu không có span lỗi trong W hoặc không có cạnh gọi quan sát được giữa các service được dẫn. |
 | **D10** | `backend/worker.py`, `/api/investigations/{id}/report`, `/api/evidence/{id}` | Lưu báo cáo, từng lượt LLM (hash request đã che, usage, quyết định của router). UI hiển thị báo cáo, đồ thị service và mở evidence khi bấm chip. |
 | **E1** | `scripts/experiment/inject.py` | Người vận hành bật một cờ lỗi trong flagd (vd `cartFailure`) và ghi `t_on`/`t_off` vào nhãn ở `datasets/labels` (không đưa cho agent). |
-| **E2** | `scripts/experiment/export.py` → `eval/run.py` | Chụp snapshot từng ca, chạy B0 / B1 / B2 / Full / Full-Routed, ghi `datasets/results`, trang `/results` hiển thị. |
+| **E2** | `scripts/experiment/export.py` → `eval/run.py` | Chụp snapshot từng ca, chạy B0 / B1 / B2 / Full / Full-Routed / Full-Routed-NoGraph, ghi `datasets/results`, trang `/results` hiển thị. |
 
 ## Các agent và model
 
-Agent chỉ có 9 công cụ đọc snapshot (`find_traces`, `get_trace`, `get_service_dependencies`, `search_logs`, `get_log_templates`, `query_metric`, `get_k8s_context`, `get_k8s_events`, `get_evidence`), không có shell, quyền ghi hay Secret. `get_service_dependencies` trả về số call, số lỗi ở W/B, mức tăng lỗi và evidence ID của từng cạnh.
+Agent chỉ có 10 công cụ đọc snapshot (`find_traces`, `get_trace`, `get_service_dependencies`, `get_neighbors`, `search_logs`, `get_log_templates`, `query_metric`, `get_k8s_context`, `get_k8s_events`, `get_evidence`), không có shell, quyền ghi hay Secret. `get_service_dependencies` trả về số call, số lỗi ở W/B, mức tăng lỗi và evidence ID của từng cạnh; `get_neighbors(service)` chỉ trả một bước quanh một service (ai gọi nó, nó gọi ai), cạnh có lỗi tăng xếp trước.
 
 | Vai trò | Hồ sơ `demo_mixed` (mặc định) | Việc |
 | --- | --- | --- |
@@ -96,7 +96,7 @@ Không có key vẫn chạy được chế độ **Chỉ B1** và **replay** cas
 3. Chạy đánh giá (Full-Routed không nằm trong mặc định, thêm vào `--configs`):
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m eval.run --split dev --configs B0,B1,B2,Full,Full-Routed
+.\.venv\Scripts\python.exe -B -m eval.run --split dev --configs B0,B1,B2,Full,Full-Routed,Full-Routed-NoGraph
 # tính lại chỉ số chất lượng báo cáo từ kết quả đã có, không gọi LLM:
 .\.venv\Scripts\python.exe -B -m eval.run --rescore
 ```
@@ -123,7 +123,7 @@ Set-Location frontend; npm.cmd run test:unit; npm.cmd run test:e2e
 ```text
 backend/     FastAPI, worker, LangGraph agents, LLM adapter, migrations
 shared/      capture, snapshot, trace stats, B1, correlation, redaction
-eval/        chạy B0/B1/B2/Full/Full-Routed và tính chỉ số
+eval/        chạy B0/B1/B2/Full/Full-Routed(-NoGraph) và tính chỉ số
 frontend/    Next.js (trang điều tra và /results)
 scripts/     launcher demo, smoke test, công cụ thực nghiệm (discover, inject, export)
 datasets/    cấu hình capture; snapshots/, runs/, labels/ không vào Git

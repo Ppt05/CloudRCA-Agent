@@ -29,6 +29,9 @@ class SnapshotAnalysisInput(BaseModel):
     signals: SignalSnapshot | None = None
     mode: Literal["snapshot", "record", "replay"] = "snapshot"
     replay_of: str | None = None
+    # full: fixed agent order; full_routed: an LLM router picks each step (main method). Replay reuses the
+    # method of the recorded investigation, whatever is sent here.
+    method: Literal["full", "full_routed"] = "full"
 
     @model_validator(mode="after")
     def validate_scope(self) -> Self:
@@ -63,6 +66,9 @@ class LiveAnalysisInput(BaseModel):
     baseline: list[int] | None = Field(default=None, min_length=2, max_length=2)
     mode: Literal["snapshot", "record", "replay"] = "snapshot"
     replay_of: str | None = None
+    # full: fixed agent order; full_routed: an LLM router picks each step (main method). Replay reuses the
+    # method of the recorded investigation, whatever is sent here.
+    method: Literal["full", "full_routed"] = "full"
 
     @model_validator(mode="after")
     def validate_scope(self) -> Self:
