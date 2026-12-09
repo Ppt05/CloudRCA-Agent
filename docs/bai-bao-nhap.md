@@ -128,6 +128,8 @@ Lịch sử hiệu chỉnh trên dev, tính theo số ca Full-Routed tự kết 
 
 ### 5.2. Tập test
 
+Trong 4 ca test, 2 ca bị loại ở bước kiểm snapshot vì không quan sát được tín hiệu lỗi ở service gốc theo ngưỡng định trước (`adFailure`: 2 span lỗi < 3; `productCatalogFailure`: 0 span lỗi qua 2 lần thu). Kết quả dưới đây tính trên 2 ca còn lại.
+
 **[TEST]** Bảng AC@1/AC@3/Avg@5, token, Fallback B1 và AC@1 self cho B0, B1, B2, Full-Routed trên 4 ca; root cause và cơ chế do Full-Routed kết luận ở từng ca; điểm cơ chế chấm tay.
 
 ## 6. Thảo luận
@@ -140,6 +142,7 @@ Lịch sử hiệu chỉnh trên dev, tính theo số ca Full-Routed tự kết 
 ## 7. Giới hạn
 
 - **Quy mô nhỏ.** Chỉ có 6 ca, mỗi ca chạy 1 lần, trên một hệ thống (OpenTelemetry Demo). Kết quả mang tính chỉ báo và không có kiểm định thống kê.
+- **Hai ca test bị loại.** Lần thu ngày 09/12/2026, bộ kiểm snapshot loại 2/4 ca test theo tiêu chí định trước (`no_fault_signal_in_W`: service gốc phải có ≥ 3 span lỗi trong W và nhiều hơn B). `adFailure` chỉ có 2 span lỗi ở `ad` (cờ của demo chỉ làm khoảng 1/10 lượt GetAds lỗi); `productCatalogFailure` không sinh lỗi nào ở `product-catalog` trong cả 2 lần thu, kể cả sau khi khởi động lại service. Ngưỡng không được hạ sau khi xem dữ liệu test. Tập test vì vậy còn 2 ca (`paymentUnreachable`, `cartFailure`).
 - **Hai ca dev không độc lập.** Cấu hình đã được chỉnh 2 vòng theo chính 2 ca này; chỉ tập test được dùng để kết luận.
 - **Không có ablation.** Vì quota LLM có hạn, không có thực nghiệm cắt bớt thành phần (thứ tự cố định thay router, bỏ manh mối đồ thị, bỏ validator). Do đó chưa tách được đóng góp riêng của từng thành phần.
 - **LLM không tất định.** Đường điều tra có thể khác giữa các lần chạy; mọi quyết định của router được ghi lại.
