@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-09T18:40:16+00:00",
- "git_commit": "cbfb5ad7c15410ba97d0b40156e715145d905fdc",
+ "generated_at": "2026-12-09T21:13:23+00:00",
+ "git_commit": "2e5b2d3e21b10d70d259f3be99ea1e0268e8f621",
  "rows": [
   {
    "case": "paymentFailure",
@@ -423,6 +423,150 @@
    "claims_removed_rate": 0.5,
    "root_source_types": 1,
    "propagation_validity": 0.0
+  },
+  {
+   "case": "paymentFailure",
+   "split": "v2-dev",
+   "difficulty": "easy",
+   "config": "Full-Routed-v2",
+   "run": 1,
+   "truth": "payment",
+   "ranking": [
+    "payment",
+    "shipping",
+    "product-catalog",
+    "frontend-proxy",
+    "checkout"
+   ],
+   "hit_rank": 1,
+   "citation_validity": 1.0,
+   "llm_calls": 11,
+   "total_tokens": 27034,
+   "seconds": 150.173,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.25,
+   "root_source_types": 1,
+   "propagation_validity": 0.5,
+   "v2_decision": {
+    "anchored": true,
+    "b1_top": "payment",
+    "agent_root": "payment",
+    "final_root": "payment",
+    "reason": "agent_agrees"
+   }
+  },
+  {
+   "case": "adHighCpu",
+   "split": "v2-dev",
+   "difficulty": "hard",
+   "config": "Full-Routed-v2",
+   "run": 1,
+   "truth": "ad",
+   "ranking": [
+    "ad",
+    "email",
+    "shipping",
+    "product-catalog",
+    "payment"
+   ],
+   "hit_rank": 1,
+   "citation_validity": 1.0,
+   "llm_calls": 11,
+   "total_tokens": 21621,
+   "seconds": 160.875,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.5,
+   "root_source_types": 2,
+   "propagation_validity": 0.0,
+   "v2_decision": {
+    "anchored": true,
+    "b1_top": "ad",
+    "agent_root": "ad",
+    "final_root": "ad",
+    "reason": "agent_agrees"
+   }
+  },
+  {
+   "case": "cartFailure",
+   "split": "v2-dev",
+   "difficulty": "medium",
+   "config": "Full-Routed-v2",
+   "run": 1,
+   "truth": "cart",
+   "ranking": [
+    "cart",
+    "payment",
+    "frontend",
+    "frontend-proxy",
+    "quote"
+   ],
+   "hit_rank": 1,
+   "citation_validity": 1.0,
+   "llm_calls": 7,
+   "total_tokens": 16374,
+   "seconds": 131.937,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.5,
+   "root_source_types": 1,
+   "propagation_validity": 0.0,
+   "v2_decision": {
+    "anchored": true,
+    "b1_top": "cart",
+    "agent_root": "cart",
+    "final_root": "cart",
+    "reason": "agent_agrees"
+   }
+  },
+  {
+   "case": "paymentUnreachable",
+   "split": "v2-dev",
+   "difficulty": "hard",
+   "config": "Full-Routed-v2",
+   "run": 1,
+   "truth": "checkout",
+   "ranking": [
+    "checkout",
+    "payment",
+    "shipping",
+    "frontend-proxy",
+    "quote"
+   ],
+   "hit_rank": 1,
+   "citation_validity": 1.0,
+   "llm_calls": 11,
+   "total_tokens": 27485,
+   "seconds": 217.092,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.5,
+   "root_source_types": 1,
+   "propagation_validity": 0.0,
+   "v2_decision": {
+    "anchored": true,
+    "b1_top": "checkout",
+    "agent_root": "payment",
+    "final_root": "checkout",
+    "reason": "agent_override_rejected"
+   }
   }
  ],
  "summary": {
@@ -623,6 +767,31 @@
     "n_self": 2,
     "runs": 1,
     "n_cases": 2,
+    "AC@1_sd": null,
+    "AC@3_sd": null,
+    "Avg@5_sd": null
+   },
+   {
+    "config": "Full-Routed-v2",
+    "split": "v2-dev",
+    "n": 4,
+    "AC@1": 1.0,
+    "AC@3": 1.0,
+    "Avg@5": 1.0,
+    "citation_validity": 1.0,
+    "mean_tokens": 23128.5,
+    "mean_seconds": 165.02,
+    "partial_rate": 0.0,
+    "mechanism_score": null,
+    "claims_removed_rate": 0.4375,
+    "root_source_types": 1.25,
+    "propagation_validity": 0.125,
+    "AC@1_per_1k_tokens": 0.0432,
+    "fallback_rate": null,
+    "AC@1_self": null,
+    "n_self": null,
+    "runs": 1,
+    "n_cases": 4,
     "AC@1_sd": null,
     "AC@3_sd": null,
     "Avg@5_sd": null
@@ -831,10 +1000,7 @@
    }
   ],
   "stale": [],
-  "note": "4 ca có kết quả hiện hành (2 dev, 2 test; danh mục có 6 ca), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.",
-  "warnings": [
-   "adFailure: skipped, invalid capture ['no_fault_signal_in_W']",
-   "productCatalogFailure: skipped, invalid capture ['no_fault_signal_in_W']"
-  ]
+  "note": "4 ca có kết quả hiện hành (2 dev, 2 test, 0 test bổ sung; danh mục có 9 ca), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.",
+  "warnings": []
  }
 }

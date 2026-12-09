@@ -21,12 +21,18 @@ from statistics import mean, stdev
 
 from backend.analysis import analyze_input
 from backend.schemas import SnapshotAnalysisInput
+from eval.anchor import anchor_to_b1
 from eval.cases import CASES
 from eval.metrics import (ac_at_k, accuracy_per_1k_tokens, avg_at_k, citation_validity, claims_removed_rate,
                           hit_rank, propagation_validity, rank_full, root_source_types)
 
 ROOT = Path(__file__).parents[1] / "datasets"
-CONFIGS = ("B0", "B1", "B2", "Full-Routed")
+CONFIGS = ("B0", "B1", "B2", "Full-Routed", "Full-Routed-v2")
+# Full-Routed-v2 is derived from each Full-Routed session (eval/anchor.py): no extra LLM call or token.
+DERIVED_CONFIGS = {"Full-Routed-v2"}
+# v2 was designed after seeing these cases (paymentUnreachable in particular), so on them v2 is development
+# data, reported under split "v2-dev" and never as a test result.
+V2_DEV_CASES = {"paymentFailure", "adHighCpu", "cartFailure", "paymentUnreachable"}
 # Full-Routed is the method: an LLM router picks each step. Baselines: B0, B1 (no LLM) and B2 (one LLM call).
 # No ablation configs (fixed order, no graph leads, no validator) because of the LLM quota; see the runbook.
 AGENT_CONFIGS = {"Full-Routed"}
@@ -96,7 +102,7 @@ def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT, runs
                      **(quality or {})})
 
     plan = [(config, 1) for config in configs if config in {"B0", "B1"}]
-    plan += [(config, i) for config in configs if config not in {"B0", "B1"} for i in range(1, runs + 1)]
+    plan += [(config, i) for config in configs if config not in {"B0", "B1", *DERIVED_CONFIGS} for i in range(1, runs + 1)]
     for config, run in plan:
         if config == "B0":
             row("B0", [item["service"] for item in correlation["statistics"]["b0"]["ranking"]], seconds=b1_seconds)
@@ -129,9 +135,30 @@ def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT, runs
                 or report["validation"].get("claims_removed"), fallback=fallback,
                 quality=report_quality(draft, report, correlation))
             _save_calls(root, case, config, log, report, run)
+            if "Full-Routed-v2" in configs:
+                rows.append(derive_v2(rows[-1], [item["service"] for item in correlation["b1"]["ranking"]], report))
         else:
             raise ValueError(f"Unknown config {config}")
     return {"rows": rows, "warnings": []}
+
+
+def derive_v2(full_row: dict, b1_ranking: list[str], report: dict | None) -> dict:
+    """Full-Routed-v2 row from a Full-Routed row: same session, tokens and time; ranking anchored to B1."""
+    ranking, decision = anchor_to_b1(b1_ranking, report, full_row["ranking"])
+    split = "v2-dev" if full_row["case"] in V2_DEV_CASES else full_row["split"]
+    return {**full_row, "config": "Full-Routed-v2", "split": split, "ranking": ranking[:5],
+            "hit_rank": hit_rank(ranking[:5], full_row["truth"]), "v2_decision": decision}
+
+
+def derive_v2_rows(rows: list[dict], root: Path = ROOT) -> list[dict]:
+    """Add or refresh Full-Routed-v2 rows from saved Full-Routed reports (datasets/runs/<case>/), no LLM call."""
+    b1 = {r["case"]: r["ranking"] for r in rows if r["config"] == "B1" and not r.get("stale")}
+    out = [r for r in rows if r["config"] != "Full-Routed-v2"]
+    for r in [r for r in out if r["config"] == "Full-Routed" and not r.get("stale") and r["case"] in b1]:
+        path = root / "runs" / r["case"] / f"Full-Routed{_run_suffix(r.get('run', 1))}-report.json"
+        report = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+        out.append(derive_v2(r, b1[r["case"]], report))
+    return out
 
 
 def report_quality(draft, report, correlation) -> dict:
@@ -331,6 +358,8 @@ def main() -> None:
     parser.add_argument("--summarize-only", action="store_true", help="recompute summary (e.g. after manual scores)")
     parser.add_argument("--mark-stale", metavar="CONFIGS", default="",
                         help="mark saved rows of these configs as stale (listed, not aggregated) until they are re-run")
+    parser.add_argument("--derive-v2", action="store_true",
+                        help="add Full-Routed-v2 rows from saved Full-Routed reports, no LLM calls")
     parser.add_argument("--rescore", action="store_true",
                         help="recompute citation and report-quality columns from saved runs, no LLM calls")
     args = parser.parse_args()
@@ -343,6 +372,8 @@ def main() -> None:
         rows = [{**r, "stale": "chạy bằng pipeline cũ, cần chạy lại"} if r["config"] in marked else r for r in rows]
     elif args.rescore:
         rows = rescore(rows)
+    elif args.derive_v2:
+        rows = derive_v2_rows(rows)
     elif not args.summarize_only:
         from backend.config import load_settings
         configs = [c.strip() for c in args.configs.split(",") if c.strip()]

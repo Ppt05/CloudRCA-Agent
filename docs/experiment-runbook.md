@@ -157,6 +157,8 @@ Lời gọi lưu ở `datasets/runs/<ca>/Full-Routed-*.json`.
 
 **Thu tập test (09/12/2026):** hợp lệ `paymentUnreachable`, `cartFailure`; bị loại `adFailure` (2 span lỗi ở `ad` < `MIN_FAULT_ERRORS` = 3) và `productCatalogFailure` (0 span lỗi, cả lần thu lại sau khi restart product-catalog). Ngưỡng giữ nguyên.
 
+**Full-Routed-v2 (10/12/2026, tag `experiment-b-freeze`):** cùng phiên Full-Routed, thêm luật tất định ở `eval/anchor.py`: service gốc cuối = hạng 1 của B1, trừ khi hạng 1 của B1 không có kết quả *supports* nào và service của agent là giả thuyết đã xác nhận (hoặc hạng 1 của B1 bị *refutes*); service agent bị bác giữ hạng 2. Không thêm lượt LLM hay token (`python -B -m eval.run --derive-v2` tính lại từ báo cáo đã lưu). v2 được thiết kế sau khi xem paymentUnreachable, nên trên 4 ca cũ (`V2_DEV_CASES`) kết quả v2 nằm ở tập `v2-dev`, không phải kết quả test. Chỉ các ca thu sau tag này mới là test của v2.
+
 **Giới hạn (ghi vào luận văn):** không chạy thực nghiệm cắt bớt thành phần (thứ tự cố định thay router, bỏ manh mối đồ thị, bỏ validator) vì quota LLM có hạn, nên chưa tách riêng được đóng góp của router, đồ thị và validator. Cột *Removed* cho biết validator đã gỡ bao nhiêu phát biểu không có căn cứ khỏi bản nháp của Full-Routed.
 
 

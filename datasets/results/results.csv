@@ -1,17 +1,21 @@
-case,split,difficulty,config,run,truth,ranking,hit_rank,citation_validity,llm_calls,total_tokens,seconds,partial,full_fallback,llm_fallbacks,models,claims_removed_rate,root_source_types,propagation_validity
-paymentFailure,dev,easy,B0,1,payment,checkout > frontend > payment > frontend-proxy > ad,3,,0,0,18.625,False,False,0,,,,
-paymentFailure,dev,easy,B1,1,payment,payment > shipping > product-catalog > frontend-proxy > checkout,1,,0,0,18.625,True,False,0,,,,
-paymentFailure,dev,easy,B2,1,payment,kafka > checkout > payment > frontend > frontend-proxy,3,0.9166666666666666,1,7016,22.11,True,False,0,groq:openai/gpt-oss-120b,0.6666666666666666,1,0.0
-adHighCpu,dev,hard,B0,1,ad,email > shipping > ad > product-catalog > frontend-proxy,3,,0,0,16.765,False,False,0,,,,
-adHighCpu,dev,hard,B1,1,ad,ad > email > shipping > product-catalog > payment,1,,0,0,16.765,True,False,0,,,,
-adHighCpu,dev,hard,B2,1,ad,kafka > checkout > cart > recommendation > ad,5,1.0,1,5670,39.922,True,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0
-paymentFailure,dev,easy,Full-Routed,1,payment,payment > shipping > product-catalog > frontend-proxy > checkout,1,1.0,11,27034,150.173,False,False,0,groq:openai/gpt-oss-120b,0.25,1,0.5
-adHighCpu,dev,hard,Full-Routed,1,ad,ad > email > shipping > product-catalog > payment,1,1.0,11,21621,160.875,False,False,0,groq:openai/gpt-oss-120b,0.5,2,0.0
-cartFailure,test,medium,B0,1,cart,cart > checkout > ad,1,,0,0,14.937,False,False,0,,,,
-cartFailure,test,medium,B1,1,cart,cart > payment > frontend > frontend-proxy > quote,1,,0,0,14.937,True,False,0,,,,
-cartFailure,test,medium,B2,1,cart,cart > valkey-cart > checkout > ad > recommendation,1,1.0,1,5537,17.64,False,False,0,groq:openai/gpt-oss-120b,0.3333333333333333,2,0.0
-cartFailure,test,medium,Full-Routed,1,cart,cart > payment > frontend > frontend-proxy > quote,1,1.0,7,16374,131.937,False,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0
-paymentUnreachable,test,hard,B0,1,checkout,frontend > checkout > frontend-proxy > ad > recommendation,2,,0,0,12.921,False,False,0,,,,
-paymentUnreachable,test,hard,B1,1,checkout,checkout > shipping > frontend-proxy > quote > currency,1,,0,0,12.921,True,False,0,,,,
-paymentUnreachable,test,hard,B2,1,checkout,payment > checkout > frontend > recommendation > ad,2,0.875,1,5450,27.0,True,False,0,groq:openai/gpt-oss-120b,0.6666666666666666,1,0.0
-paymentUnreachable,test,hard,Full-Routed,1,checkout,payment > checkout > shipping > frontend-proxy > quote,2,1.0,11,27485,217.092,False,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0
+case,split,difficulty,config,run,truth,ranking,hit_rank,citation_validity,llm_calls,total_tokens,seconds,partial,full_fallback,llm_fallbacks,models,claims_removed_rate,root_source_types,propagation_validity,v2_decision
+paymentFailure,dev,easy,B0,1,payment,checkout > frontend > payment > frontend-proxy > ad,3,,0,0,18.625,False,False,0,,,,,
+paymentFailure,dev,easy,B1,1,payment,payment > shipping > product-catalog > frontend-proxy > checkout,1,,0,0,18.625,True,False,0,,,,,
+paymentFailure,dev,easy,B2,1,payment,kafka > checkout > payment > frontend > frontend-proxy,3,0.9166666666666666,1,7016,22.11,True,False,0,groq:openai/gpt-oss-120b,0.6666666666666666,1,0.0,
+adHighCpu,dev,hard,B0,1,ad,email > shipping > ad > product-catalog > frontend-proxy,3,,0,0,16.765,False,False,0,,,,,
+adHighCpu,dev,hard,B1,1,ad,ad > email > shipping > product-catalog > payment,1,,0,0,16.765,True,False,0,,,,,
+adHighCpu,dev,hard,B2,1,ad,kafka > checkout > cart > recommendation > ad,5,1.0,1,5670,39.922,True,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0,
+paymentFailure,dev,easy,Full-Routed,1,payment,payment > shipping > product-catalog > frontend-proxy > checkout,1,1.0,11,27034,150.173,False,False,0,groq:openai/gpt-oss-120b,0.25,1,0.5,
+adHighCpu,dev,hard,Full-Routed,1,ad,ad > email > shipping > product-catalog > payment,1,1.0,11,21621,160.875,False,False,0,groq:openai/gpt-oss-120b,0.5,2,0.0,
+cartFailure,test,medium,B0,1,cart,cart > checkout > ad,1,,0,0,14.937,False,False,0,,,,,
+cartFailure,test,medium,B1,1,cart,cart > payment > frontend > frontend-proxy > quote,1,,0,0,14.937,True,False,0,,,,,
+cartFailure,test,medium,B2,1,cart,cart > valkey-cart > checkout > ad > recommendation,1,1.0,1,5537,17.64,False,False,0,groq:openai/gpt-oss-120b,0.3333333333333333,2,0.0,
+cartFailure,test,medium,Full-Routed,1,cart,cart > payment > frontend > frontend-proxy > quote,1,1.0,7,16374,131.937,False,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0,
+paymentUnreachable,test,hard,B0,1,checkout,frontend > checkout > frontend-proxy > ad > recommendation,2,,0,0,12.921,False,False,0,,,,,
+paymentUnreachable,test,hard,B1,1,checkout,checkout > shipping > frontend-proxy > quote > currency,1,,0,0,12.921,True,False,0,,,,,
+paymentUnreachable,test,hard,B2,1,checkout,payment > checkout > frontend > recommendation > ad,2,0.875,1,5450,27.0,True,False,0,groq:openai/gpt-oss-120b,0.6666666666666666,1,0.0,
+paymentUnreachable,test,hard,Full-Routed,1,checkout,payment > checkout > shipping > frontend-proxy > quote,2,1.0,11,27485,217.092,False,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0,
+paymentFailure,v2-dev,easy,Full-Routed-v2,1,payment,payment > shipping > product-catalog > frontend-proxy > checkout,1,1.0,11,27034,150.173,False,False,0,groq:openai/gpt-oss-120b,0.25,1,0.5,"{'anchored': True, 'b1_top': 'payment', 'agent_root': 'payment', 'final_root': 'payment', 'reason': 'agent_agrees'}"
+adHighCpu,v2-dev,hard,Full-Routed-v2,1,ad,ad > email > shipping > product-catalog > payment,1,1.0,11,21621,160.875,False,False,0,groq:openai/gpt-oss-120b,0.5,2,0.0,"{'anchored': True, 'b1_top': 'ad', 'agent_root': 'ad', 'final_root': 'ad', 'reason': 'agent_agrees'}"
+cartFailure,v2-dev,medium,Full-Routed-v2,1,cart,cart > payment > frontend > frontend-proxy > quote,1,1.0,7,16374,131.937,False,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0,"{'anchored': True, 'b1_top': 'cart', 'agent_root': 'cart', 'final_root': 'cart', 'reason': 'agent_agrees'}"
+paymentUnreachable,v2-dev,hard,Full-Routed-v2,1,checkout,checkout > payment > shipping > frontend-proxy > quote,1,1.0,11,27485,217.092,False,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0,"{'anchored': True, 'b1_top': 'checkout', 'agent_root': 'payment', 'final_root': 'checkout', 'reason': 'agent_override_rejected'}"
