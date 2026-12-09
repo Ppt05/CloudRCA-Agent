@@ -142,12 +142,12 @@ class RoutedStopAndLeadsTests(unittest.TestCase):
 
 
 class EvalConfigTests(unittest.TestCase):
-    def test_full_routed_is_a_config_but_not_in_the_default_run(self):
+    def test_full_routed_is_the_main_method_and_in_the_default_run(self):
         import inspect
 
         import eval.run as run
         self.assertIn("Full-Routed", run.CONFIGS)
-        self.assertIn('default="B0,B1,B2,Full"', inspect.getsource(run.main))
+        self.assertIn('default=",".join(CONFIGS)', inspect.getsource(run.main))
 
 
 if __name__ == "__main__":

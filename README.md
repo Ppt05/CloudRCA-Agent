@@ -93,10 +93,10 @@ Không có key vẫn chạy được chế độ **Chỉ B1** và **replay** cas
 
 1. Port-forward Jaeger, OpenSearch, Prometheus của namespace `depgraph-lab` và tạo `datasets/experiment-config.json` theo [docs/experiment-runbook.md](docs/experiment-runbook.md) (mẫu: `datasets/experiment-config.example.json`).
 2. Gây lỗi và chụp từng ca: `python -m scripts.experiment.inject …`, sau đó `python -m scripts.experiment.export …`.
-3. Chạy đánh giá (Full-Routed không nằm trong mặc định, thêm vào `--configs`):
+3. Chạy đánh giá (mặc định đủ 5 cấu hình; `--runs 3` cho B2/Full/Full-Routed chạy 3 lần trên cùng snapshot, bảng ghi trung bình ± độ lệch):
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m eval.run --split dev --configs B0,B1,B2,Full,Full-Routed
+.\.venv\Scripts\python.exe -B -m eval.run --split dev --runs 3
 # tính lại chỉ số chất lượng báo cáo từ kết quả đã có, không gọi LLM:
 .\.venv\Scripts\python.exe -B -m eval.run --rescore
 ```
