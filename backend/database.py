@@ -17,19 +17,11 @@ class AnalysisCancelled(Exception):
     pass
 
 
-def _evidence_ids(value, found=None):
-    """Every "ev:..." string anywhere in a result payload."""
-    found = set() if found is None else found
-    if isinstance(value, str):
-        if value.startswith("ev:"):
-            found.add(value)
-    elif isinstance(value, dict):
-        for item in value.values():
-            _evidence_ids(item, found)
-    elif isinstance(value, list):
-        for item in value:
-            _evidence_ids(item, found)
-    return found
+def _graph_span_ids(graph):
+    """Evidence ids of the spans behind the service graph's edges (the only evidence the graph view needs)."""
+    edges = graph.get("edges", []) if isinstance(graph, dict) else []
+    return {f"ev:span:{ref['trace_id']}/{ref['span_id']}" for edge in edges for ref in edge.get("evidence", [])
+            if isinstance(ref, dict) and "trace_id" in ref and "span_id" in ref}
 
 
 class Database:
@@ -159,18 +151,21 @@ class Database:
         with self.engine.connect() as connection:
             return [dict(row) for row in connection.execute(text("SELECT id,action,summary,created_at FROM investigation_event WHERE investigation_id=:id ORDER BY id"), {"id": investigation_id}).mappings()]
 
-    def result(self, investigation_id):
+    def result(self, investigation_id, full=True):
+        """The stored correlation result. full=True (worker, replay check) attaches the whole evidence registry.
+        full=False (the web UI) attaches only error flags for the spans the service graph draws: a real snapshot holds
+        ~14k evidence items, about 17 MB per request, and the UI loads any cited item on click via /api/evidence/{id}."""
         with self.engine.connect() as connection:
             payload = connection.execute(text("SELECT payload FROM correlation_result WHERE investigation_id=:id"), {"id": investigation_id}).scalar_one_or_none()
             if payload is None:
                 return None
-            # Only the evidence the result itself points at (graph, B1 rows, gaps). A real snapshot holds ~14k evidence
-            # items; sending all of them made each poll ~17 MB and blocked the API. Others load via /api/evidence/{id}.
-            ids = sorted(_evidence_ids(payload))
-            registry = {row["evidence_id"]: redact_evidence(row["snapshot"]) for row in connection.execute(
-                text("SELECT evidence_id,snapshot FROM evidence WHERE investigation_id=:id AND evidence_id = ANY(:ids) ORDER BY evidence_id"),
-                {"id": investigation_id, "ids": ids}).mappings()} if ids else {}
-            return {**payload, "evidence": registry}
+            if full:
+                registry = {row["evidence_id"]: redact_evidence(row["snapshot"]) for row in connection.execute(text("SELECT evidence_id,snapshot FROM evidence WHERE investigation_id=:id ORDER BY evidence_id"), {"id": investigation_id}).mappings()}
+                return {**payload, "evidence": registry}
+            ids = sorted(_graph_span_ids(payload.get("graph")))
+            marked = connection.execute(text("SELECT evidence_id FROM evidence WHERE investigation_id=:id AND evidence_id = ANY(:ids) "
+                                             "AND snapshot->>'error_marked' = 'true'"), {"id": investigation_id, "ids": ids}).scalars().all() if ids else []
+            return {**payload, "evidence": {eid: {"error_marked": True} for eid in marked}}
 
     def evidence(self, investigation_id, evidence_id):
         with self.engine.connect() as connection:

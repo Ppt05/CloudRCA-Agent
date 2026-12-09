@@ -239,7 +239,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/investigations/{investigation_id}/correlation")
     def correlation(investigation_id: UUID):
-        result = db().result(investigation_id)
+        result = db().result(investigation_id, full=False)
         if result is None:
             raise HTTPException(404, "Correlation result not available")
         return result
