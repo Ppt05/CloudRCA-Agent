@@ -10,7 +10,7 @@ type Aggregate = { config: string; split?: string; difficulty?: string; n: numbe
   mechanism_score: number | null };
 type Results = { generated_at: string; git_commit: string; rows: Row[];
   summary: { by_config_split: Aggregate[]; by_config_difficulty: Aggregate[]; note: string; warnings?: string[] } };
-const CONFIGS = ['B0', 'B1', 'B2', 'Full'];
+const CONFIGS = ['B0', 'B1', 'B2', 'Full', 'Full-Routed', 'Full-Routed-NoGraph'];
 const pct = (value: number) => `${Math.round(value * 100)}%`;
 const num = (value: number | null, digits = 2) => (value === null || value === undefined ? '—' : value.toFixed(digits));
 

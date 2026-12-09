@@ -90,7 +90,7 @@ def run_b2(payload, correlation: dict, calls) -> tuple[dict | None, list[str], d
     ranked = list(dict.fromkeys(s for s in raw_ranked if isinstance(s, str) and s in services))[:5] \
         if isinstance(raw_ranked, list) else []
     try:
-        report, _ = validate_report(draft, correlation["evidence"], services)
+        report, _ = validate_report(draft, correlation["evidence"], services, correlation.get("graph", {}).get("edges", []))
     except ValidationError:
         report = None
     return report, ranked, {**draft, "ranked_services": raw_ranked}
