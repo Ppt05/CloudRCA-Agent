@@ -22,7 +22,8 @@ from statistics import mean, stdev
 from backend.analysis import analyze_input
 from backend.schemas import SnapshotAnalysisInput
 from eval.anchor import anchor_to_b1
-from eval.cases import CASES
+from eval.cases import CASES, FAULT_TYPES
+from eval.fault_type import fault_type_match, v2_root_report
 from eval.metrics import (ac_at_k, accuracy_per_1k_tokens, avg_at_k, citation_validity, claims_removed_rate,
                           hit_rank, propagation_validity, rank_full, root_source_types)
 
@@ -118,7 +119,8 @@ def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT, runs
             row("B2", ranked, seconds=b1_seconds + time.monotonic() - started, calls=log,
                 validity=citation_validity(draft, registry) if draft else None,
                 partial=report is None or report["root_cause"] is None or report.get("claims_removed"),
-                quality=report_quality(draft, report, correlation))
+                quality={**report_quality(draft, report, correlation),
+                         "fault_type_match": fault_type_match(report, FAULT_TYPES.get(case))})
             _save_calls(root, case, "B2", log, report, run)
         elif config in AGENT_CONFIGS:
             from backend.agents import SnapshotTools, investigate
@@ -133,7 +135,8 @@ def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT, runs
                 validity=citation_validity(draft, registry) if draft else None,
                 partial=report["root_cause"] is None or report.get("incomplete_reason")
                 or report["validation"].get("claims_removed"), fallback=fallback,
-                quality=report_quality(draft, report, correlation))
+                quality={**report_quality(draft, report, correlation),
+                         "fault_type_match": fault_type_match(report, FAULT_TYPES.get(case))})
             _save_calls(root, case, config, log, report, run)
             if "Full-Routed-v2" in configs:
                 rows.append(derive_v2(rows[-1], [item["service"] for item in correlation["b1"]["ranking"]], report))
@@ -146,8 +149,9 @@ def derive_v2(full_row: dict, b1_ranking: list[str], report: dict | None) -> dic
     """Full-Routed-v2 row from a Full-Routed row: same session, tokens and time; ranking anchored to B1."""
     ranking, decision = anchor_to_b1(b1_ranking, report, full_row["ranking"])
     split = "v2-dev" if full_row["case"] in V2_DEV_CASES else full_row["split"]
+    match = fault_type_match(v2_root_report(report, decision.get("final_root")), FAULT_TYPES.get(full_row["case"]))
     return {**full_row, "config": "Full-Routed-v2", "split": split, "ranking": ranking[:5],
-            "hit_rank": hit_rank(ranking[:5], full_row["truth"]), "v2_decision": decision}
+            "hit_rank": hit_rank(ranking[:5], full_row["truth"]), "v2_decision": decision, "fault_type_match": match}
 
 
 def derive_v2_rows(rows: list[dict], root: Path = ROOT) -> list[dict]:
@@ -190,7 +194,8 @@ def rescore(rows: list[dict], root: Path = ROOT) -> list[dict]:
         report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else None
         draft = _first_draft(log, "b2" if r["config"] == "B2" else "synthesizer")
         out.append({**r, "citation_validity": citation_validity(draft, correlation["evidence"]) if draft else None,
-                    **report_quality(draft, report, correlation)})
+                    **report_quality(draft, report, correlation),
+                    "fault_type_match": fault_type_match(report, FAULT_TYPES.get(r["case"]))})
     return out
 
 
@@ -226,6 +231,8 @@ def _aggregate(rows: list[dict], manual_scores: dict) -> dict:
             "mechanism_score": round(mean(mechanism), 2) if mechanism else None,
             "claims_removed_rate": average("claims_removed_rate"), "root_source_types": average("root_source_types"),
             "propagation_validity": average("propagation_validity"),
+            # Share of reports whose root-cause text names the right kind of fault (eval/fault_type.py).
+            "fault_type_rate": average("fault_type_match"),
             "AC@1_per_1k_tokens": None if per_1k is None else round(per_1k, 4),
             # Full-Routed: rows whose ranking came from its own root cause vs. B1's order (root null).
             **_self_vs_fallback(rows), **_run_spread(rows)}
@@ -289,8 +296,8 @@ def _markdown(summary: dict) -> str:
              "Fallback B1 = tỉ lệ ca agent không tự kết luận nên dùng Top-5 của B1; AC@1 self (n) = AC@1 trên các ca agent tự kết luận.", "",
              "n = số dòng (ca × lần chạy); Lần = số lần chạy.", "",
              "| Cấu hình | Tập | n | Lần | AC@1 | AC@3 | Avg@5 | Citation | Token | Giây | Partial | Cơ chế "
-             "| Removed | Root types | Propagation | AC@1/1K tok | Fallback B1 | AC@1 self (n) |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+             "| Removed | Root types | Propagation | Loại lỗi | AC@1/1K tok | Fallback B1 | AC@1 self (n) |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
 
     def cell(value):
         return "-" if value is None else f"{value:.2f}" if isinstance(value, float) else str(value)
@@ -300,16 +307,16 @@ def _markdown(summary: dict) -> str:
         return f"{item[key]:.2f}" if sd is None else f"{item[key]:.2f} ± {sd:.2f}"
     for item in summary["by_config_split"]:
         lines.append("| {config} | {split} | {n} | {nruns} | {a1} | {a3} | {a5} | {cv} | {mean_tokens} | "
-                     "{mean_seconds} | {partial_rate:.2f} | {ms} | {rm} | {rt} | {pv} | {apt} | {fb} | {own} |".format(
+                     "{mean_seconds} | {partial_rate:.2f} | {ms} | {rm} | {rt} | {pv} | {ft} | {apt} | {fb} | {own} |".format(
                          **item, nruns=item.get("runs", 1), a1=spread(item, "AC@1"), a3=spread(item, "AC@3"),
                          a5=spread(item, "Avg@5"), cv="-" if item["citation_validity"] is None else f"{item['citation_validity']:.2f}",
                          ms="-" if item["mechanism_score"] is None else item["mechanism_score"],
                          rm=cell(item.get("claims_removed_rate")), rt=cell(item.get("root_source_types")),
-                         pv=cell(item.get("propagation_validity")), apt=cell(item.get("AC@1_per_1k_tokens")),
+                         pv=cell(item.get("propagation_validity")), ft=cell(item.get("fault_type_rate")), apt=cell(item.get("AC@1_per_1k_tokens")),
                          fb=cell(item.get("fallback_rate")),
                          own="-" if item.get("n_self") is None else f"{cell(item.get('AC@1_self'))} ({item['n_self']})"))
     if not summary["by_config_split"]:
-        lines.append("| _chưa có kết quả hiện hành_ ||||||||||||||||||")
+        lines.append("| _chưa có kết quả hiện hành_ |||||||||||||||||||")
     if summary.get("stale"):
         lines += ["", "## Kết quả cũ, không tính vào bảng trên", "",
                   "Các dòng dưới đây chạy bằng pipeline trước khi sửa (token không được ghi, báo cáo luôn partial), "

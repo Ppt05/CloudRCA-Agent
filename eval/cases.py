@@ -47,4 +47,24 @@ CASES: dict[str, Case] = {
     "productCatalogLockContention": Case("productCatalogLockContention", "on", "product-catalog",
                                          "lock contention on the product catalog database raises product lookup latency",
                                          "test2", "hard", "Duyệt danh mục và mở trang sản phẩm chậm hơn bình thường."),
+    # Infrastructure faults injected with kubectl (scripts/experiment/infra.py), not flagd; flag = case name,
+    # on_variant = the change made. Fixed with their validity checks before capture (10/12/2026).
+    "adScaleZero": Case("adScaleZero", "replicas=0", "ad",
+                        "the ad deployment is scaled to zero replicas; callers cannot reach ad",
+                        "test2", "medium", "Trang web hiển thị thiếu một phần nội dung, giao diện báo lỗi ở một số trang."),
+    "recommendationOOM": Case("recommendationOOM", "limits.memory=30Mi", "recommendation",
+                              "recommendation memory limit is below its working set; the container is OOM-killed and restarts",
+                              "test2", "medium", "Trang sản phẩm lúc được lúc không, một số phần trên trang bị lỗi."),
+    "cartCpuThrottle": Case("cartCpuThrottle", "limits.cpu=3m", "cart",
+                            "cart CPU limit far below its demand; CPU throttling raises cart latency",
+                            "test2", "hard", "Thêm hàng vào giỏ và xem giỏ hàng chậm bất thường."),
+}
+
+# Fault-type category of each case (eval-only, like the root service), for the automatic "đúng loại lỗi" check
+# in eval/fault_type.py. Fixed from the injected fault, before the new cases were captured (10/12/2026).
+FAULT_TYPES: dict[str, str] = {
+    "paymentFailure": "error_return", "adHighCpu": "cpu", "cartFailure": "connection", "adFailure": "error_return",
+    "productCatalogFailure": "error_return", "paymentUnreachable": "connection", "emailMemoryLeak": "memory",
+    "recommendationCacheFailure": "memory", "productCatalogLockContention": "latency", "adScaleZero": "unavailable",
+    "recommendationOOM": "memory", "cartCpuThrottle": "cpu",
 }

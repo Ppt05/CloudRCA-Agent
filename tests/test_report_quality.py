@@ -56,7 +56,7 @@ class SummaryAndRescoreTests(unittest.TestCase):
         self.assertEqual(items["Full-Routed"]["claims_removed_rate"], 0.25)
         text = _markdown({**summarize(rows, {}), "warnings": []})
         self.assertIn("AC@1/1K tok", text)
-        self.assertIn("| 0.25 | 2 | 1.00 | 0.05 |", text)
+        self.assertIn("| 0.25 | 2 | 1.00 | - | 0.05 |", text)
 
     def test_rescore_reads_saved_runs_without_llm(self):
         from eval.run import rescore

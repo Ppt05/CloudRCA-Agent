@@ -41,7 +41,12 @@ RESOURCE_CASES = {"adHighCpu": "cpu", "emailMemoryLeak": "memory"}
 # Error check first; when the root shows too few errors, a raised metric counts instead.
 ERRORS_OR_RESOURCE_CASES = {"recommendationCacheFailure": "memory"}
 # Slowness faults: the root service's p95 span duration in W must reach MIN_LATENCY_RATIO times its B p95.
-LATENCY_CASES = {"productCatalogLockContention"}
+LATENCY_CASES = {"productCatalogLockContention", "cartCpuThrottle"}
+# Unavailability faults (10/12/2026): the root service's spans in W fall to at most MAX_ABSENT_SHARE of its B
+# spans (B needs >= MIN_LATENCY_SPANS spans). Event cases may pass instead on >= 1 Warning event of the root in W.
+ABSENT_CASES = {"adScaleZero"}
+EVENT_OR_ABSENT_CASES = {"recommendationOOM"}
+MAX_ABSENT_SHARE = 0.1
 MIN_LATENCY_RATIO = 2.0
 # Fewer root spans than this in W or B is too little data for a p95.
 MIN_LATENCY_SPANS = 20
@@ -70,6 +75,22 @@ def _p95_duration(payload: dict, bounds, service: str) -> float | None:
     return durations[min(len(durations) - 1, int(0.95 * len(durations)))]
 
 
+def _absent(payload: dict, root_service: str) -> bool:
+    baseline = payload.get("baseline")
+    if not baseline:
+        return False
+    w = sum(1 for name, _ in _spans(payload, payload["window"]) if name == root_service)
+    b = sum(1 for name, _ in _spans(payload, baseline) if name == root_service)
+    return b >= MIN_LATENCY_SPANS and w <= MAX_ABSENT_SHARE * b
+
+
+def _warning_events(payload: dict, root_service: str) -> int:
+    window = payload["window"]
+    events = ((payload.get("signals") or {}).get("events")) or []
+    return sum(1 for e in events if e.get("service") == root_service and e.get("event_type") == "Warning"
+               and window[0] <= e["timestamp_us"] < window[1])
+
+
 def _resource_raised(payload: dict, root_service: str, resource: str) -> bool:
     baseline = payload.get("baseline")
     w = _mean_metric(payload, payload["window"], root_service, resource)
@@ -78,9 +99,14 @@ def _resource_raised(payload: dict, root_service: str, resource: str) -> bool:
 
 
 def fault_observed(payload: dict, root_service: str, resource: str | None = None, *,
-                   fallback_resource: str | None = None, latency: bool = False) -> bool:
+                   fallback_resource: str | None = None, latency: bool = False, absent: bool = False,
+                   events: bool = False) -> bool:
     """True when W shows the injected fault at the root service, so a flag that never took effect is caught."""
     baseline = payload.get("baseline")
+    if events:
+        return _warning_events(payload, root_service) >= 1 or _absent(payload, root_service)
+    if absent:
+        return _absent(payload, root_service)
     if latency:
         w = _p95_duration(payload, payload["window"], root_service)
         b = _p95_duration(payload, baseline, root_service) if baseline else None
@@ -97,15 +123,17 @@ def fault_observed(payload: dict, root_service: str, resource: str | None = None
 def fault_check(case: str) -> dict:
     """The predefined check for one case, as keyword arguments to validate_capture."""
     return {"resource": RESOURCE_CASES.get(case), "fallback_resource": ERRORS_OR_RESOURCE_CASES.get(case),
-            "latency": case in LATENCY_CASES}
+            "latency": case in LATENCY_CASES, "absent": case in ABSENT_CASES, "events": case in EVENT_OR_ABSENT_CASES}
 
 
 def validate_capture(payload: dict, root_service: str | None, resource: str | None = None, *,
-                     fallback_resource: str | None = None, latency: bool = False) -> tuple[bool, list[str]]:
+                     fallback_resource: str | None = None, latency: bool = False, absent: bool = False,
+                     events: bool = False) -> tuple[bool, list[str]]:
     if not any(True for _ in _spans(payload, payload["window"])):
         return False, ["no_spans_in_W"]
     if root_service and not fault_observed(payload, root_service, resource,
-                                           fallback_resource=fallback_resource, latency=latency):
+                                           fallback_resource=fallback_resource, latency=latency,
+                                           absent=absent, events=events):
         return False, ["no_fault_signal_in_W"]
     reasons = []
     if payload.get("baseline") and root_service and _root_errors(payload, payload["baseline"], root_service):

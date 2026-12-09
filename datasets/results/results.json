@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-09T21:13:23+00:00",
- "git_commit": "2e5b2d3e21b10d70d259f3be99ea1e0268e8f621",
+ "generated_at": "2026-12-09T21:24:25+00:00",
+ "git_commit": "e5b534965891ea55dbee349770a5696d412fb4b0",
  "rows": [
   {
    "case": "paymentFailure",
@@ -77,7 +77,8 @@
    ],
    "claims_removed_rate": 0.6666666666666666,
    "root_source_types": 1,
-   "propagation_validity": 0.0
+   "propagation_validity": 0.0,
+   "fault_type_match": false
   },
   {
    "case": "adHighCpu",
@@ -154,7 +155,8 @@
    ],
    "claims_removed_rate": 0.5,
    "root_source_types": 1,
-   "propagation_validity": 0.0
+   "propagation_validity": 0.0,
+   "fault_type_match": true
   },
   {
    "case": "paymentFailure",
@@ -183,7 +185,8 @@
    ],
    "claims_removed_rate": 0.25,
    "root_source_types": 1,
-   "propagation_validity": 0.5
+   "propagation_validity": 0.5,
+   "fault_type_match": false
   },
   {
    "case": "adHighCpu",
@@ -212,7 +215,8 @@
    ],
    "claims_removed_rate": 0.5,
    "root_source_types": 2,
-   "propagation_validity": 0.0
+   "propagation_validity": 0.0,
+   "fault_type_match": true
   },
   {
    "case": "cartFailure",
@@ -287,7 +291,8 @@
    ],
    "claims_removed_rate": 0.3333333333333333,
    "root_source_types": 2,
-   "propagation_validity": 0.0
+   "propagation_validity": 0.0,
+   "fault_type_match": true
   },
   {
    "case": "cartFailure",
@@ -316,7 +321,8 @@
    ],
    "claims_removed_rate": 0.5,
    "root_source_types": 1,
-   "propagation_validity": 0.0
+   "propagation_validity": 0.0,
+   "fault_type_match": true
   },
   {
    "case": "paymentUnreachable",
@@ -393,7 +399,8 @@
    ],
    "claims_removed_rate": 0.6666666666666666,
    "root_source_types": 1,
-   "propagation_validity": 0.0
+   "propagation_validity": 0.0,
+   "fault_type_match": false
   },
   {
    "case": "paymentUnreachable",
@@ -422,7 +429,8 @@
    ],
    "claims_removed_rate": 0.5,
    "root_source_types": 1,
-   "propagation_validity": 0.0
+   "propagation_validity": 0.0,
+   "fault_type_match": true
   },
   {
    "case": "paymentFailure",
@@ -452,6 +460,7 @@
    "claims_removed_rate": 0.25,
    "root_source_types": 1,
    "propagation_validity": 0.5,
+   "fault_type_match": false,
    "v2_decision": {
     "anchored": true,
     "b1_top": "payment",
@@ -488,6 +497,7 @@
    "claims_removed_rate": 0.5,
    "root_source_types": 2,
    "propagation_validity": 0.0,
+   "fault_type_match": true,
    "v2_decision": {
     "anchored": true,
     "b1_top": "ad",
@@ -524,6 +534,7 @@
    "claims_removed_rate": 0.5,
    "root_source_types": 1,
    "propagation_validity": 0.0,
+   "fault_type_match": true,
    "v2_decision": {
     "anchored": true,
     "b1_top": "cart",
@@ -560,6 +571,7 @@
    "claims_removed_rate": 0.5,
    "root_source_types": 1,
    "propagation_validity": 0.0,
+   "fault_type_match": false,
    "v2_decision": {
     "anchored": true,
     "b1_top": "checkout",
@@ -586,6 +598,7 @@
     "claims_removed_rate": null,
     "root_source_types": null,
     "propagation_validity": null,
+    "fault_type_rate": null,
     "AC@1_per_1k_tokens": null,
     "fallback_rate": null,
     "AC@1_self": null,
@@ -611,6 +624,7 @@
     "claims_removed_rate": null,
     "root_source_types": null,
     "propagation_validity": null,
+    "fault_type_rate": null,
     "AC@1_per_1k_tokens": null,
     "fallback_rate": null,
     "AC@1_self": null,
@@ -636,6 +650,7 @@
     "claims_removed_rate": 0.5833,
     "root_source_types": 1,
     "propagation_validity": 0.0,
+    "fault_type_rate": 0.5,
     "AC@1_per_1k_tokens": 0.0,
     "fallback_rate": null,
     "AC@1_self": null,
@@ -661,6 +676,7 @@
     "claims_removed_rate": 0.375,
     "root_source_types": 1.5,
     "propagation_validity": 0.25,
+    "fault_type_rate": 0.5,
     "AC@1_per_1k_tokens": 0.0411,
     "fallback_rate": 0.0,
     "AC@1_self": 1.0,
@@ -686,6 +702,7 @@
     "claims_removed_rate": null,
     "root_source_types": null,
     "propagation_validity": null,
+    "fault_type_rate": null,
     "AC@1_per_1k_tokens": null,
     "fallback_rate": null,
     "AC@1_self": null,
@@ -711,6 +728,7 @@
     "claims_removed_rate": null,
     "root_source_types": null,
     "propagation_validity": null,
+    "fault_type_rate": null,
     "AC@1_per_1k_tokens": null,
     "fallback_rate": null,
     "AC@1_self": null,
@@ -736,6 +754,7 @@
     "claims_removed_rate": 0.5,
     "root_source_types": 1.5,
     "propagation_validity": 0.0,
+    "fault_type_rate": 0.5,
     "AC@1_per_1k_tokens": 0.091,
     "fallback_rate": null,
     "AC@1_self": null,
@@ -761,6 +780,7 @@
     "claims_removed_rate": 0.5,
     "root_source_types": 1,
     "propagation_validity": 0.0,
+    "fault_type_rate": 1,
     "AC@1_per_1k_tokens": 0.0228,
     "fallback_rate": 0.0,
     "AC@1_self": 0.5,
@@ -786,6 +806,7 @@
     "claims_removed_rate": 0.4375,
     "root_source_types": 1.25,
     "propagation_validity": 0.125,
+    "fault_type_rate": 0.5,
     "AC@1_per_1k_tokens": 0.0432,
     "fallback_rate": null,
     "AC@1_self": null,
@@ -813,6 +834,7 @@
     "claims_removed_rate": null,
     "root_source_types": null,
     "propagation_validity": null,
+    "fault_type_rate": null,
     "AC@1_per_1k_tokens": null,
     "fallback_rate": null,
     "AC@1_self": null,
@@ -838,6 +860,7 @@
     "claims_removed_rate": null,
     "root_source_types": null,
     "propagation_validity": null,
+    "fault_type_rate": null,
     "AC@1_per_1k_tokens": null,
     "fallback_rate": null,
     "AC@1_self": null,
@@ -863,6 +886,7 @@
     "claims_removed_rate": 0.6667,
     "root_source_types": 1,
     "propagation_validity": 0.0,
+    "fault_type_rate": 0,
     "AC@1_per_1k_tokens": 0.0,
     "fallback_rate": null,
     "AC@1_self": null,
@@ -888,6 +912,7 @@
     "claims_removed_rate": 0.5,
     "root_source_types": 1,
     "propagation_validity": 0.0,
+    "fault_type_rate": 1,
     "AC@1_per_1k_tokens": 0.0,
     "fallback_rate": 0.0,
     "AC@1_self": 0.0,
@@ -913,6 +938,7 @@
     "claims_removed_rate": null,
     "root_source_types": null,
     "propagation_validity": null,
+    "fault_type_rate": null,
     "AC@1_per_1k_tokens": null,
     "fallback_rate": null,
     "AC@1_self": null,
@@ -938,6 +964,7 @@
     "claims_removed_rate": null,
     "root_source_types": null,
     "propagation_validity": null,
+    "fault_type_rate": null,
     "AC@1_per_1k_tokens": null,
     "fallback_rate": null,
     "AC@1_self": null,
@@ -963,6 +990,7 @@
     "claims_removed_rate": 0.3333,
     "root_source_types": 2,
     "propagation_validity": 0.0,
+    "fault_type_rate": 1,
     "AC@1_per_1k_tokens": 0.1806,
     "fallback_rate": null,
     "AC@1_self": null,
@@ -988,6 +1016,7 @@
     "claims_removed_rate": 0.5,
     "root_source_types": 1,
     "propagation_validity": 0.0,
+    "fault_type_rate": 1,
     "AC@1_per_1k_tokens": 0.0611,
     "fallback_rate": 0.0,
     "AC@1_self": 1.0,
@@ -1000,7 +1029,7 @@
    }
   ],
   "stale": [],
-  "note": "4 ca có kết quả hiện hành (2 dev, 2 test, 0 test bổ sung; danh mục có 9 ca), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.",
+  "note": "4 ca có kết quả hiện hành (2 dev, 2 test, 0 test bổ sung; danh mục có 12 ca), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.",
   "warnings": []
  }
 }
