@@ -39,6 +39,7 @@ class Settings(BaseModel):
     # Live GKE capture config (store URLs/queries) and experiment results file; paths only, no secrets.
     capture_config_path: str | None = None
     results_path: str = "datasets/results/results.json"
+    snapshots_path: str = "datasets/snapshots"  # frozen experiment cases the UI can re-run
 
     def presence(self) -> dict[str, bool]:
         return {"database_url_present": self.database_url is not None,
@@ -115,7 +116,8 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
                     llm_profile=profile,
                     quota_fallback=None if not fallback else fallback == "1",
                     capture_config_path=values.get("CLOUDRCA_CAPTURE_CONFIG", "").strip() or None,
-                    results_path=values.get("CLOUDRCA_RESULTS_PATH", "").strip() or "datasets/results/results.json")
+                    results_path=values.get("CLOUDRCA_RESULTS_PATH", "").strip() or "datasets/results/results.json",
+                    snapshots_path=values.get("CLOUDRCA_SNAPSHOTS_PATH", "").strip() or "datasets/snapshots")
 
 
 def main():

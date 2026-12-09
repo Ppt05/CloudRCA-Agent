@@ -39,6 +39,24 @@ def capture_live(settings, window, baseline):
         return capture(config, tuple(window), tuple(baseline) if baseline else None, client=client, kubectl=kubectl)
 
 
+def _resolve_case(database, settings, job):
+    """Turn an experiment_case request into the case's frozen SnapshotAnalysisInput dict (loaded server-side)."""
+    from backend.cases import load_case_input
+    from backend.schemas import ExperimentCaseInput
+    request = ExperimentCaseInput.model_validate(job["input_snapshot"])
+    if request.mode == "replay":
+        frozen = database.input_of(request.replay_of)
+        if not frozen or "source" in frozen:
+            raise ProviderUnavailable("replay_snapshot_mismatch")
+        frozen = {key: value for key, value in frozen.items() if key not in {"mode", "replay_of"}}
+        return {**frozen, "mode": "replay", "replay_of": request.replay_of}
+    loaded = load_case_input(settings or load_settings(), request.case)
+    if loaded is None:
+        raise ProviderUnavailable("experiment_case_not_found")
+    database.event(job["id"], "capture", f"Loaded frozen experiment snapshot {request.case}")
+    return {**loaded, "mode": request.mode, "method": request.method}
+
+
 def _resolve_live(database, settings, job):
     """Turn a gke_live request into a frozen SnapshotAnalysisInput dict; returns (input, capture gaps)."""
     live = LiveAnalysisInput.model_validate(job["input_snapshot"])
@@ -107,6 +125,10 @@ def run_once(database: Database, settings=None):
             raw, capture_gaps = job["input_snapshot"], []
             if isinstance(raw, dict) and raw.get("source") == "gke_live":
                 raw, capture_gaps = _resolve_live(database, settings, job)
+                payload = SnapshotAnalysisInput.model_validate(raw)
+                database.replace_input(job["id"], raw)
+            elif isinstance(raw, dict) and raw.get("source") == "experiment_case":
+                raw = _resolve_case(database, settings or load_settings(), job)
                 payload = SnapshotAnalysisInput.model_validate(raw)
                 database.replace_input(job["id"], raw)
             else:

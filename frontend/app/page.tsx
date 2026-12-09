@@ -20,6 +20,7 @@ const STOP_LABEL: Record<string, string> = { router_stopped_confirmed: 'đã có
 type Report = { summary: Claim; root_cause: Claim | null; propagation: Claim[]; alternatives: Claim[]; gaps: string[]; next_steps: string[]; mode: string; method?: string; investigation?: InvestigationPath; data_origin: string; llm_used: boolean; models?: { role: string; provider: string; model: string }[]; usage?: { total_tokens: number }; budget: { llm_calls: number; tool_calls: number } };
 type Component = { raw_value: number | null; normalized_value?: number | null; weighted_value?: number | null; missing_reason: string | null; evidence_ids: string[]; calculation?: Record<string, any> };
 type Correlation = { data_origin: string; graph?: { nodes: string[]; edges: GraphEdge[] }; evidence?: Record<string, { error_marked?: boolean }>; b1: { status: string; weights?: Record<string, number>; lambda?: number; normalization?: Record<string, { maximum: number | null; max_services: string[] }>; services: { service: string; score: number | null; partial_score: number | null; components: Record<string, Component>; P_prop?: Component; available_weight?: number }[] }; gaps: { reason: string; service?: string }[] };
+type ExperimentCase = { case: string; description: string; split: string; difficulty: string; root_service: string; mechanism: string };
 type Event = { id: number; action: string; summary: string; created_at: string };
 type Snapshot = Record<string, unknown>;
 const COMPONENTS = ['E_own', 'L_self', 'G_log', 'K_k8s', 'M_res'];
@@ -96,7 +97,10 @@ export default function Desk() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [mode, setMode] = useState('record');
   const [method, setMethod] = useState('full_routed');
-  const [source, setSource] = useState<'snapshot' | 'gke_live'>('snapshot');
+  const [source, setSource] = useState<'snapshot' | 'gke_live' | 'case'>('snapshot');
+  const [cases, setCases] = useState<ExperimentCase[]>([]);
+  const [caseName, setCaseName] = useState('');
+  const [caseOfRun, setCaseOfRun] = useState<ExperimentCase | null>(null);
   const [liveStart, setLiveStart] = useState('');
   const [liveEnd, setLiveEnd] = useState('');
   const [sources, setSources] = useState<Record<string, string> | null>(null);
@@ -139,6 +143,8 @@ export default function Desk() {
     if (!user) return;
     api('/incidents').then(setIncidents).catch(e => setError(e.message));
     api('/demo/snapshot').then(setSnapshot).catch(e => setError(e.message));
+    // Real experiment snapshots come first; the synthetic snapshot is only offered when none exist (tests, fresh clone).
+    api('/experiments/cases').then((rows: ExperimentCase[]) => { setCases(rows); if (rows.length) { setSource('case'); setCaseName(rows[0].case); } }).catch(() => {});
     api('/health?probe_sources=true').then(value => setSources(value.sources ?? null)).catch(() => {});
   }, [user]);
   useEffect(() => {
@@ -163,10 +169,12 @@ export default function Desk() {
           const [corr, rca] = await Promise.all([
             api(`/investigations/${id}/correlation`).catch(() => null), api(`/investigations/${id}/report`).catch(() => null)]);
           if (alive) { setCorrelation(corr); setReport(rca); }
+          const matched = await api(`/investigations/${id}/case`).catch(() => null);
+          if (alive) setCaseOfRun(matched);
         }
       } catch (e) { if (alive) setError(e instanceof Error ? e.message : 'Connection unavailable'); }
     }
-    setReport(null); setCorrelation(null); setEvents([]);
+    setReport(null); setCorrelation(null); setEvents([]); setCaseOfRun(null);
     void refresh();
     const timer = setInterval(refresh, 2000);
     return () => { alive = false; clearInterval(timer); };
@@ -270,7 +278,7 @@ export default function Desk() {
   const maxScore = Math.max(0, ...ranked.map(row => row.value ?? 0));
   const top = [...ranked].filter(row => row.value !== null).sort((a, b) => (b.value ?? 0) - (a.value ?? 0))[0];
   const running = ['running', 'queued'].includes(active?.status || '');
-  const canStart = !busy && (source === 'snapshot' ? !!snapshot : !!liveStart && !!liveEnd) && !running && !(mode === 'replay' && !replayOf);
+  const canStart = !busy && (source === 'snapshot' ? !!snapshot : source === 'case' ? !!caseName : !!liveStart && !!liveEnd) && !running && !(mode === 'replay' && !replayOf);
 
   return <div className="shell">
     {/* ---------- Sidebar ---------- */}
@@ -316,6 +324,13 @@ export default function Desk() {
             <label className="narrow">Service<input placeholder="Không bắt buộc" value={service} onChange={e => setService(e.target.value)} /></label>
             <button className="primary" disabled={busy}>+ Tạo sự cố</button>
           </form>
+          {cases.length > 0 && <div className="from-case">
+            <span>Hoặc tạo từ một <b>ca thực nghiệm thật</b> (snapshot đã chụp từ GKE):</span>
+            {cases.map(item => <button key={item.case} className="chip-button" disabled={busy} title={item.description} onClick={() => run(async () => {
+              const created = await api('/incidents', { description: item.description, service: null });
+              setIncidents([created, ...incidents]); setIncident(created); setSource('case'); setCaseName(item.case); setConfigOpen(true); })}>
+              {item.case} <small>{item.split}</small></button>)}
+          </div>}
         </section>
         <section className="flow" aria-label="Quy trình điều tra">
           <h2>Quy trình điều tra</h2>
@@ -355,6 +370,10 @@ export default function Desk() {
               {report.root_cause.mechanism && <p className="mechanism">Cơ chế: {report.root_cause.mechanism}</p>}
               <ClaimView claim={report.root_cause} />
             </div> : <div className="root empty-root"><span className="eyebrow">Nguyên nhân gốc</span><p><b>Chưa đủ bằng chứng để kết luận.</b> Xem bảng tín hiệu B1 và đường điều tra bên dưới để biết nên kiểm tiếp ở đâu.</p></div>}
+            {caseOfRun && <div className={'answer ' + (report.root_cause?.service === caseOfRun.root_service ? 'hit' : 'miss')}>
+              <span>Đáp án thật của ca <b>{caseOfRun.case}</b>: <code>{caseOfRun.root_service}</code></span>
+              <strong>{report.root_cause?.service === caseOfRun.root_service ? '✓ Khớp' : report.root_cause ? '✗ Không khớp' : '— Chưa kết luận'}</strong>
+              <small>Chỉ hiển thị cho người xem để đối chiếu; agent không bao giờ thấy đáp án. Cơ chế: {caseOfRun.mechanism}</small></div>}
             <h3>Tóm tắt</h3>
             <div className="summary"><ClaimView claim={report.summary} /></div>
             {report.propagation.length > 0 && <><h3>Diễn biến lan truyền</h3><ol className="claims numbered">{report.propagation.map((claim, i) => <li key={i}><ClaimView claim={claim} /></li>)}</ol></>}
@@ -417,16 +436,21 @@ export default function Desk() {
         <details className="panel controls-panel" open={configOpen || !active || undefined} onToggle={e => setConfigOpen((e.target as HTMLDetailsElement).open)}>
           <summary className="panel-head"><span className="step">2</span><div><h2>{active ? 'Chạy phiên điều tra mới' : 'Cấu hình phiên điều tra'}</h2><p>Chọn nguồn dữ liệu và chế độ rồi bắt đầu. Mỗi lần chạy tạo một phiên mới.</p></div></summary>
           <div className="controls">
-            <label>Nguồn dữ liệu<select value={source === 'gke_live' ? 'gke_live' : String(snapshot?.data_origin || 'synthetic')} onChange={e => { const value = e.target.value; if (value === 'gke_live') { setSource('gke_live'); return; } setSource('snapshot'); if (value === 'synthetic') run(async () => setSnapshot(await api('/demo/snapshot'))); }}>
-              <option value="synthetic">Snapshot tổng hợp · demo</option><option value="user_provided_snapshot" disabled>Snapshot đã tải lên</option><option value="gke_live">GKE live · thu trực tiếp</option></select></label>
-            {source === 'snapshot' ? <label className="upload">Nhập snapshot JSON<input type="file" accept=".json,application/json" onChange={e => { const file = e.target.files?.[0]; if (file) run(async () => { if (file.size > 10_000_000) throw new Error('File tối đa 10 MB'); const value = JSON.parse(await file.text()); setSnapshot({ ...value, data_origin: 'user_provided_snapshot' }); }); }} /></label>
+            <label>Nguồn dữ liệu<select value={source === 'case' ? 'case:' + caseName : source === 'gke_live' ? 'gke_live' : String(snapshot?.data_origin || 'synthetic')} onChange={e => { const value = e.target.value;
+              if (value.startsWith('case:')) { setSource('case'); setCaseName(value.slice(5)); return; }
+              if (value === 'gke_live') { setSource('gke_live'); return; } setSource('snapshot'); if (value === 'synthetic') run(async () => setSnapshot(await api('/demo/snapshot'))); }}>
+              {cases.length > 0 && <optgroup label="Ca thực nghiệm thật (snapshot GKE)">{cases.map(item => <option key={item.case} value={'case:' + item.case}>{item.case} · {item.split}</option>)}</optgroup>}
+              <option value="gke_live">GKE live · thu trực tiếp</option>
+              <option value="user_provided_snapshot" disabled={snapshot?.data_origin !== 'user_provided_snapshot'}>Snapshot JSON đã tải lên</option>
+              {cases.length === 0 && <option value="synthetic">Snapshot tổng hợp · chỉ để kiểm thử</option>}</select></label>
+            {source === 'case' ? <p className="case-note">{cases.find(item => item.case === caseName)?.description}<small>Snapshot đã đóng băng, che tên cờ lỗi; agent không thấy đáp án.</small></p> : source === 'snapshot' ? <label className="upload">Nhập snapshot JSON<input type="file" accept=".json,application/json" onChange={e => { const file = e.target.files?.[0]; if (file) run(async () => { if (file.size > 10_000_000) throw new Error('File tối đa 10 MB'); const value = JSON.parse(await file.text()); setSnapshot({ ...value, data_origin: 'user_provided_snapshot' }); }); }} /></label>
               : <><label>Bắt đầu sự cố (giờ VN)<input type="datetime-local" value={liveStart} onChange={e => setLiveStart(e.target.value)} required /></label>
                 <label>Kết thúc (W tối đa 2 giờ)<input type="datetime-local" value={liveEnd} onChange={e => setLiveEnd(e.target.value)} required /></label></>}
             <label>Chế độ<select value={mode} onChange={e => setMode(e.target.value)}><option value="record">LLM thật + record</option><option value="replay">Replay cassette đã ghi</option><option value="snapshot">Chỉ B1 · không LLM</option></select></label>
             {mode === 'record' && <label>Phương pháp<select value={method} onChange={e => setMethod(e.target.value)}><option value="full_routed">Full-Routed · router tự chọn bước</option><option value="full">Full · thứ tự cố định</option></select></label>}
             {mode === 'replay' && <label>Investigation đã record<input className="mono" value={replayOf} onChange={e => setReplayOf(e.target.value)} placeholder="UUID của phiên record" required /></label>}
             <button className="primary" disabled={!canStart} onClick={() => run(async () => {
-              const body = source === 'gke_live' ? { source: 'gke_live', ...liveWindows(liveStart, liveEnd) } : snapshot;
+              const body = source === 'gke_live' ? { source: 'gke_live', ...liveWindows(liveStart, liveEnd) } : source === 'case' ? { source: 'experiment_case', case: caseName } : snapshot;
               const job = await api(`/incidents/${incident.id}/investigations`, { ...body, mode, method, replay_of: mode === 'replay' ? replayOf : null });
               selectJob({ ...job, mode }); setInvestigations([{ ...job, mode }, ...investigations]); setConfigOpen(false);
             })}><Icon name="play" size={14} />Bắt đầu điều tra</button>

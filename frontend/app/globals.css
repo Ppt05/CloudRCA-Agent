@@ -512,3 +512,14 @@ table.b1 tr.selected{background:var(--accent-soft)}
 .score-breakdown tr.missing td{color:var(--muted)}
 .score-breakdown .formula{font-size:13px;line-height:1.7}
 .score-breakdown .formula li{margin-bottom:2px}
+
+/* Real experiment cases */
+.from-case{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin-top:var(--s4);padding-top:var(--s3);border-top:1px dashed var(--line);font-size:13px;color:var(--ink-2)}
+.chip-button{border:1px solid var(--line-2);background:var(--surface);color:var(--accent-ink);border-radius:999px;padding:4px 12px;font:500 13px var(--mono);cursor:pointer}
+.chip-button small{color:var(--muted);margin-left:4px}
+.chip-button:hover{border-color:var(--accent)}
+.case-note{grid-column:span 2;margin:0;font-size:13px;color:var(--ink-2);align-self:center}
+.case-note small{display:block;color:var(--muted);font-size:12px}
+.answer{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px var(--s3);margin:var(--s3) 0;padding:var(--s2) var(--s3);border-radius:var(--radius-sm);font-size:14px}
+.answer.hit{background:var(--ok-soft);color:var(--ok)}.answer.miss{background:var(--bad-soft);color:var(--bad)}
+.answer small{flex-basis:100%;font-size:12px;opacity:.85}
