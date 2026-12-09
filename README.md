@@ -29,7 +29,7 @@ flowchart TD
     FB --> REP
 ```
 
-Biến thể **Full** (cố định) chạy cùng các agent nhưng theo thứ tự cứng: coordinator → trace → logs/context → re-plan tối đa 1 vòng → synthesizer. **Full-Routed** là phương pháp chính; Full giữ lại để làm ablation. Trên UI, khi chọn chế độ *LLM thật + record* có ô **Phương pháp** để chọn Full-Routed (mặc định) hoặc Full; replay luôn dùng phương pháp của phiên đã record. Dưới báo cáo có khung **Đường điều tra**: các giả thuyết, manh mối từ đồ thị (error frontier, cạnh có lỗi tăng), từng bước router đã chọn và kết luận của agent ở bước đó; trên sơ đồ gọi, service frontier có viền vàng và cạnh lỗi tăng được tô vàng.
+Biến thể **Full** (cố định) chạy cùng các agent nhưng theo thứ tự cứng: coordinator → trace → logs/context → re-plan tối đa 1 vòng → synthesizer. **Full-Routed** là phương pháp chính; Full giữ lại để làm ablation. Trên UI, khi chọn chế độ *LLM thật + record* có ô **Phương pháp** để chọn Full-Routed (mặc định) hoặc Full; replay luôn dùng phương pháp của phiên đã record. Trang sự cố đặt **kết luận lên đầu** (nguyên nhân gốc → độ tin cậy → bằng chứng); cấu hình phiên và tiến trình được thu gọn ở cuối trang. Bấm vào **điểm B1** của một service để xem cách tính (giá trị B/W, chuẩn hoá, × trọng số, hệ số lan truyền); rê chuột lên tên cột để xem giải thích. Agent viết báo cáo bằng **tiếng Việt** (evidence ID, tên service giữ nguyên); báo cáo chưa đủ bằng chứng hiện là “Chưa đủ bằng chứng để kết luận”. Dưới kết luận có khung **Đường điều tra**: các giả thuyết, manh mối từ đồ thị (error frontier, cạnh có lỗi tăng), từng bước router đã chọn và kết luận của agent ở bước đó; trên sơ đồ gọi, service frontier có viền vàng và cạnh lỗi tăng được tô vàng.
 
 | Bước | Diễn ra ở đâu | Việc gì |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ Không có key vẫn chạy được chế độ **Chỉ B1** và **replay** cas
 
 Chỉ số xếp hạng: AC@1, AC@3, Avg@5 (theo RCAEval). Chỉ số chất lượng báo cáo: tỉ lệ phát biểu bị validator gỡ, loại nguồn của evidence cho root cause (trace, log, metric, k8s), tỉ lệ chuỗi lan truyền khớp cạnh gọi có thật, AC@1 trên 1.000 token. Với Full và Full-Routed, bảng tách tỉ lệ ca phải rơi về Top-5 của B1 và AC@1 của riêng các ca agent tự kết luận (`AC@1 self (n)`), để không tính công của B1 cho agent. Ngoài ra có token, thời gian, tỉ lệ partial và điểm cơ chế chấm tay. Định nghĩa chi tiết ở [docs/experiment-runbook.md](docs/experiment-runbook.md) mục 4–5.
 
-Hiệu chỉnh chỉ trên dev; tập test chạy một lần sau khi khoá cấu hình. Kết quả hiện có chỉ mang tính chỉ báo; xem trang `/results` hoặc `datasets/results/summary.md`.
+Kết quả chạy bằng pipeline cũ được đánh dấu bằng `--mark-stale B2,Full`: chúng vẫn được liệt kê trong `summary.md` nhưng không được tính vào bảng, cho tới khi chạy lại. Hiệu chỉnh chỉ trên dev; tập test chạy một lần sau khi khoá cấu hình. Kết quả hiện có chỉ mang tính chỉ báo; xem trang `/results` hoặc `datasets/results/summary.md`.
 
 ## Triển khai lên Kubernetes
 

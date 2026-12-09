@@ -547,9 +547,9 @@ def confirmed_hypotheses(state, registry, services):
 
 def conclude_confirmed(report, hypothesis, registry, services, edges=None):
     """Last resort after one repair: state the confirmed hypothesis from the agents' own findings, low confidence."""
-    text = "; ".join(part for part in hypothesis["support"] if part) or "Supported by evidence-agent findings"
+    text = "; ".join(part for part in hypothesis["support"] if part) or "Được các agent kiểm chứng ủng hộ"
     root = {"text": _cut(text, 1000), "evidence_ids": hypothesis["evidence_ids"], "service": hypothesis["service"],
-            "mechanism": _cut(hypothesis.get("mechanism") or "See supporting findings", 1000), "confidence": "low"}
+            "mechanism": _cut(hypothesis.get("mechanism") or "Xem các kết quả kiểm chứng", 1000), "confidence": "low"}
     draft = {key: value for key, value in report.items() if key not in {"claims_removed", "propagation_removed"}}
     concluded, _ = validate_report({**draft, "root_cause": root}, registry, services, edges)
     concluded["root_cause"] = concluded["root_cause"] and {**concluded["root_cause"], "confidence": "low"}
@@ -571,6 +571,8 @@ class AgentState(TypedDict, total=False):
     seen: list        # Full-Routed: one-off observations already shown (dependencies, k8s context)
 
 
+LANGUAGE_RULE = ("Write every free-text value (text, mechanism, summary, gaps you add, next_steps) in Vietnamese. "
+                 "Keep evidence IDs, service names, verdict/confidence values and JSON keys exactly as given, in English. ")
 ROUTED_STEPS = 6  # Full-Routed: at most six router decisions per session
 ROUTER_PROMPT = ('Decide the next investigation step and return {"action":"trace|context|replan|synthesize",'
                  '"hypothesis_id":"H1","reason":"..."}. trace: check one hypothesis service\'s error traces and call links. '
@@ -595,6 +597,8 @@ def investigate(payload, correlation, calls, tools, event, routed=False):
            "Use only supplied evidence. Call links, missing telemetry and B1 scores do not prove causality. " \
            "Do not invent evidence IDs. State uncertainty and missing data. Return JSON only. " \
            "Be concise: at most 3 items, each under 200 characters with at most 3 evidence IDs. "
+    # One language with the UI: free text in Vietnamese; IDs, service names, enums and JSON keys stay verbatim.
+    base += LANGUAGE_RULE
 
     def ask_json(role, task, data, limit=1000):
         messages = [{"role": "system", "content": base + task},
@@ -878,8 +882,8 @@ def investigate(payload, correlation, calls, tools, event, routed=False):
     except (BudgetExceeded, ProviderUnavailable, ValueError, KeyError) as error:
         final = {}
         reason = str(error) if isinstance(error, (BudgetExceeded, ProviderUnavailable)) else "agent_output_invalid"
-        report = {"summary": {"text": "Investigation incomplete; inspect the deterministic correlation and source evidence.", "evidence_ids": []},
-                  "root_cause": None, "propagation": [], "alternatives": [], "gaps": [reason], "next_steps": ["Check source coverage and retry with available quota."],
+        report = {"summary": {"text": "Điều tra chưa hoàn tất; xem bảng tín hiệu B1 và bằng chứng gốc.", "evidence_ids": []},
+                  "root_cause": None, "propagation": [], "alternatives": [], "gaps": [reason], "next_steps": ["Kiểm tra độ phủ dữ liệu nguồn và chạy lại khi còn quota."],
                   "incomplete_reason": reason}
     report["gaps"] = list(dict.fromkeys(report["gaps"] + [gap["reason"] for gap in correlation["gaps"]]))
     report["validation"] = {"citation_integrity_checked": True, "causal_support_independently_verified": False,

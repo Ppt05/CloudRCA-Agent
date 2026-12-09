@@ -200,6 +200,9 @@ def _self_vs_fallback(rows: list[dict]) -> dict:
 
 
 def summarize(rows: list[dict], manual_scores: dict) -> dict:
+    """Aggregates use only current rows; rows marked stale (run by an older pipeline) are listed, not counted."""
+    stale = [{key: r.get(key) for key in ("case", "config", "split", "stale")} for r in rows if r.get("stale")]
+    rows = [r for r in rows if not r.get("stale")]
     order = {name: index for index, name in enumerate(CONFIGS)}
     groups: dict[tuple, list] = {}
     for r in rows:
@@ -212,13 +215,20 @@ def summarize(rows: list[dict], manual_scores: dict) -> dict:
             groups.setdefault((r["config"], r["difficulty"]), []).append(r)
     by_difficulty = [{"config": c, "difficulty": d, **_aggregate(g, manual_scores)}
                      for (c, d), g in sorted(groups.items(), key=lambda kv: (kv[0][1], order.get(kv[0][0], 9)))]
-    return {"by_config_split": by_split, "by_config_difficulty": by_difficulty,
-            "note": "6 ca (2 dev, 4 test), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê."}
+    cases = {r["case"] for r in rows}
+    dev, test = (len({r["case"] for r in rows if r["split"] == split}) for split in ("dev", "test"))
+    return {"by_config_split": by_split, "by_config_difficulty": by_difficulty, "stale": stale,
+            "note": f"{len(cases)} ca có kết quả hiện hành ({dev} dev, {test} test; danh mục có {len(CASES)} ca), "
+                    "mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê."}
 
 
 def _markdown(summary: dict) -> str:
-    lines = ["# Experiment A results", "", summary["note"], "",
-             "| Config | Split | n | AC@1 | AC@3 | Avg@5 | Citation | Tokens | Seconds | Partial | Mechanism "
+    lines = ["# Kết quả thực nghiệm A", "", summary["note"], "",
+             "Cột: AC@k = tỉ lệ ca có đáp án trong Top-k; Avg@5 = trung bình AC@1..5; Citation = tỉ lệ evidence ID hợp lệ "
+             "trong bản nháp; Partial = tỉ lệ báo cáo chưa đủ bằng chứng để kết luận; Removed = tỉ lệ phát biểu bị validator gỡ; "
+             "Root types = số loại dữ liệu dẫn cho nguyên nhân gốc; Propagation = tỉ lệ bước lan truyền khớp cạnh gọi; "
+             "Fallback B1 = tỉ lệ ca agent không tự kết luận nên dùng Top-5 của B1; AC@1 self (n) = AC@1 trên các ca agent tự kết luận.", "",
+             "| Cấu hình | Tập | n | AC@1 | AC@3 | Avg@5 | Citation | Token | Giây | Partial | Cơ chế "
              "| Removed | Root types | Propagation | AC@1/1K tok | Fallback B1 | AC@1 self (n) |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
 
@@ -233,6 +243,14 @@ def _markdown(summary: dict) -> str:
                          pv=cell(item.get("propagation_validity")), apt=cell(item.get("AC@1_per_1k_tokens")),
                          fb=cell(item.get("fallback_rate")),
                          own="-" if item.get("n_self") is None else f"{cell(item.get('AC@1_self'))} ({item['n_self']})"))
+    if not summary["by_config_split"]:
+        lines.append("| _chưa có kết quả hiện hành_ |||||||||||||||||")
+    if summary.get("stale"):
+        lines += ["", "## Kết quả cũ, không tính vào bảng trên", "",
+                  "Các dòng dưới đây chạy bằng pipeline trước khi sửa (token không được ghi, báo cáo luôn partial), "
+                  "nên không dùng được để so sánh. Cần chạy lại:", ""]
+        for item in summary["stale"]:
+            lines.append(f"- {item['case']} ({item['split']}) · {item['config']}: {item['stale']}")
     for warning in summary.get("warnings", []):
         lines.append(f"\n> {warning}")
     return "\n".join(lines) + "\n"
@@ -271,6 +289,8 @@ def main() -> None:
     # Default = the locked comparison; Full-Routed (ablation) only when named.
     parser.add_argument("--configs", default="B0,B1,B2,Full")
     parser.add_argument("--summarize-only", action="store_true", help="recompute summary (e.g. after manual scores)")
+    parser.add_argument("--mark-stale", metavar="CONFIGS", default="",
+                        help="mark saved rows of these configs as stale (listed, not aggregated) until they are re-run")
     parser.add_argument("--rescore", action="store_true",
                         help="recompute citation and report-quality columns from saved runs, no LLM calls")
     args = parser.parse_args()
@@ -278,7 +298,10 @@ def main() -> None:
     path = ROOT / "results" / "results.json"
     previous = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"rows": [], "summary": {}}
     rows, warnings = previous["rows"], []
-    if args.rescore:
+    if args.mark_stale:
+        marked = {c.strip() for c in args.mark_stale.split(",") if c.strip()}
+        rows = [{**r, "stale": "chạy bằng pipeline cũ, cần chạy lại"} if r["config"] in marked else r for r in rows]
+    elif args.rescore:
         rows = rescore(rows)
     elif not args.summarize_only:
         from backend.config import load_settings

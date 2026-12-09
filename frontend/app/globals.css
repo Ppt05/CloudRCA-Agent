@@ -480,3 +480,35 @@ tr.top th{color:var(--indigo);box-shadow:inset 4px 0 0 var(--dusk)}
 .verdict.supports{background:var(--ok-soft);color:var(--ok)}.verdict.refutes{background:var(--bad-soft);color:var(--bad)}.verdict.inconclusive{background:var(--warn-soft);color:var(--warn)}
 .lead{display:inline-block;font:500 10px var(--mono);text-transform:uppercase;border-radius:4px;padding:1px 6px;margin-right:var(--s2);background:#fbefd6;color:#8a6428}
 .sw.frontier{border:2px dashed #e0a43a;background:transparent}.sw.grow{height:6px;background:#e0a43a;opacity:.5}
+
+/* Conclusion-first layout */
+.verdict-panel .root{margin-bottom:var(--s3)}
+.verdict-panel .root .eyebrow{margin-bottom:var(--s1)}
+.verdict-panel .section-top .status{font-size:12px}
+.empty-root p{margin:var(--s1) 0 0}
+.report-placeholder,.verdict-panel,.path{margin-bottom:var(--s4)}
+details.panel{display:block;margin-bottom:var(--s4)}
+details.panel>summary{cursor:pointer;list-style:none}
+details.panel>summary::-webkit-details-marker{display:none}
+details.panel>summary::after{content:'▾';float:right;color:var(--muted);transition:transform .15s}
+details.panel:not([open])>summary::after{transform:rotate(-90deg)}
+details.controls-panel>summary.panel-head{display:flex;align-items:flex-start;gap:var(--s3)}
+details.controls-panel>summary.panel-head::after{margin-left:auto}
+details.controls-panel[open]>summary{margin-bottom:var(--s4)}
+.progress-details .kpis{margin:var(--s4) 0;box-shadow:none}
+.progress-details .timeline{margin-top:var(--s4)}
+.progress-details .danger{margin-top:var(--s2)}
+
+/* B1 score breakdown */
+.score-button{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-width:72px;border-radius:6px;padding:2px 4px}
+.score-button:hover .score-val,.score-button:focus-visible .score-val{text-decoration:underline}
+.score-button:focus-visible{outline:2px solid var(--accent)}
+table.b1 tr.selected{background:var(--accent-soft)}
+.score-breakdown{margin:var(--s4) 0;padding:var(--s3) var(--s4);border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2)}
+.score-breakdown h3{margin:0}
+.score-breakdown table{width:100%;border-collapse:collapse;font-size:13px;margin:var(--s3) 0}
+.score-breakdown th,.score-breakdown td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.score-breakdown .num{text-align:right;font-family:var(--mono);white-space:nowrap}
+.score-breakdown tr.missing td{color:var(--muted)}
+.score-breakdown .formula{font-size:13px;line-height:1.7}
+.score-breakdown .formula li{margin-bottom:2px}

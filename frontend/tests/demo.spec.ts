@@ -23,14 +23,14 @@ test('real browser → session → incident → worker → evidence → reload',
   const live = process.env.DEMO_TEST_LLM === '1' || process.env.DEMO_TEST_GROQ === '1';
   await page.getByRole('combobox', { name: 'Chế độ', exact: true }).selectOption(live ? 'record' : 'snapshot');
   await page.getByRole('button', { name: 'Bắt đầu điều tra' }).click();
-  await expect(page.locator('.incident-heading .status')).toHaveText(/completed|partial/, { timeout: 330000 });
-  await expect(page.getByRole('heading', { name: 'Tín hiệu tương quan' })).toBeVisible();
+  await expect(page.locator('.incident-heading .status')).toHaveAttribute('title', /completed|partial/, { timeout: 330000 });
+  await expect(page.getByRole('heading', { name: /Tín hiệu tương quan/ })).toBeVisible();
   await expect(page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'payment', exact: true }) }).locator('td').nth(2)).toHaveText('1500');
   if (live) {
-    await expect(page.getByRole('heading', { name: 'Báo cáo RCA', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Kết luận', exact: true })).toBeVisible();
     await page.getByText('Model theo vai trò', { exact: true }).click();
-    await expect(page.locator('.report details')).toContainText('coordinator: gemini /');
-    await expect(page.locator('.report details')).toContainText('synthesizer: openrouter / nvidia/nemotron-3.5-super-vl:free');
+    await expect(page.locator('.progress-details')).toContainText('coordinator: gemini /');
+    await expect(page.locator('.progress-details')).toContainText('synthesizer: openrouter / nvidia/nemotron-3.5-super-vl:free');
     const recordId = await page.locator('.history code').innerText();
     const recorded = await (await page.request.get(`/api/investigations/${recordId}/report`)).json();
     expect(recorded.gaps.some((gap: string) => /^(openrouter|gemini|groq)_/.test(gap) ||
@@ -39,11 +39,11 @@ test('real browser → session → incident → worker → evidence → reload',
     await page.getByRole('button', { name: 'Dùng ID cho replay' }).click();
     await page.getByRole('button', { name: 'Bắt đầu điều tra' }).click();
     await expect(page.locator('.history code')).not.toHaveText(recordId);
-    await expect(page.locator('.incident-heading .status')).toHaveText(/completed|partial/, { timeout: 330000 });
-    await expect(page.getByRole('heading', { name: 'Báo cáo RCA', exact: true })).toBeVisible();
+    await expect(page.locator('.incident-heading .status')).toHaveAttribute('title', /completed|partial/, { timeout: 330000 });
+    await expect(page.getByRole('heading', { name: 'Kết luận', exact: true })).toBeVisible();
     await expect(page.locator('.mode-badge')).toContainText('ĐANG PHÁT LẠI');
     await expect.poll(() => page.locator('.report .claim').allTextContents()).toEqual(before);
-    await expect(page.locator('.report footer')).toContainText('0 token mới');
+    await expect(page.locator('.progress-details .kpis')).toContainText('· 0 token');
   }
   await page.locator('.cell-button:enabled').first().click();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -54,7 +54,7 @@ test('real browser → session → incident → worker → evidence → reload',
   await page.screenshot({ path: resolve('../.local/browser/desktop.png'), fullPage: true });
   await page.reload();
   await page.getByRole('button').filter({ hasText: description }).click();
-  await expect(page.getByRole('heading', { name: 'Tín hiệu tương quan' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Tín hiệu tương quan/ })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: resolve('../.local/browser/mobile.png'), fullPage: true });
   expect(errors).toEqual([]);

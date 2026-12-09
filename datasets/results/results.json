@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-08T08:30:24+00:00",
- "git_commit": "a2e2ac5a99aff107fc4d104da719055653f3f64d",
+ "generated_at": "2026-12-09T08:51:41+00:00",
+ "git_commit": "7c8f742d42dc89724ca331aa99970618af2b2362",
  "rows": [
   {
    "case": "paymentFailure",
@@ -100,7 +100,8 @@
    "seconds": 245.578,
    "partial": true,
    "full_fallback": false,
-   "llm_fallbacks": 0
+   "llm_fallbacks": 0,
+   "stale": "chạy bằng pipeline cũ, cần chạy lại"
   },
   {
    "case": "paymentFailure",
@@ -122,7 +123,8 @@
    "seconds": 244.953,
    "partial": true,
    "full_fallback": true,
-   "llm_fallbacks": 0
+   "llm_fallbacks": 0,
+   "stale": "chạy bằng pipeline cũ, cần chạy lại"
   },
   {
    "case": "adHighCpu",
@@ -138,7 +140,8 @@
    "seconds": 255.0,
    "partial": true,
    "full_fallback": false,
-   "llm_fallbacks": 0
+   "llm_fallbacks": 0,
+   "stale": "chạy bằng pipeline cũ, cần chạy lại"
   },
   {
    "case": "adHighCpu",
@@ -160,7 +163,8 @@
    "seconds": 174.438,
    "partial": true,
    "full_fallback": true,
-   "llm_fallbacks": 0
+   "llm_fallbacks": 0,
+   "stale": "chạy bằng pipeline cũ, cần chạy lại"
   }
  ],
  "summary": {
@@ -176,7 +180,14 @@
     "mean_tokens": 0,
     "mean_seconds": 12.48,
     "partial_rate": 0.0,
-    "mechanism_score": null
+    "mechanism_score": null,
+    "claims_removed_rate": null,
+    "root_source_types": null,
+    "propagation_validity": null,
+    "AC@1_per_1k_tokens": null,
+    "fallback_rate": null,
+    "AC@1_self": null,
+    "n_self": null
    },
    {
     "config": "B1",
@@ -189,37 +200,44 @@
     "mean_tokens": 0,
     "mean_seconds": 12.48,
     "partial_rate": 1.0,
-    "mechanism_score": null
-   },
-   {
-    "config": "B2",
-    "split": "dev",
-    "n": 2,
-    "AC@1": 0.0,
-    "AC@3": 0.0,
-    "Avg@5": 0.0,
-    "citation_validity": null,
-    "mean_tokens": 0,
-    "mean_seconds": 250.29,
-    "partial_rate": 1.0,
-    "mechanism_score": 1
-   },
-   {
-    "config": "Full",
-    "split": "dev",
-    "n": 2,
-    "AC@1": 1.0,
-    "AC@3": 1.0,
-    "Avg@5": 1.0,
-    "citation_validity": null,
-    "mean_tokens": 0,
-    "mean_seconds": 209.7,
-    "partial_rate": 1.0,
-    "mechanism_score": 1.5
+    "mechanism_score": null,
+    "claims_removed_rate": null,
+    "root_source_types": null,
+    "propagation_validity": null,
+    "AC@1_per_1k_tokens": null,
+    "fallback_rate": null,
+    "AC@1_self": null,
+    "n_self": null
    }
   ],
   "by_config_difficulty": [],
-  "note": "6 ca (2 dev, 4 test), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.",
+  "stale": [
+   {
+    "case": "paymentFailure",
+    "config": "B2",
+    "split": "dev",
+    "stale": "chạy bằng pipeline cũ, cần chạy lại"
+   },
+   {
+    "case": "paymentFailure",
+    "config": "Full",
+    "split": "dev",
+    "stale": "chạy bằng pipeline cũ, cần chạy lại"
+   },
+   {
+    "case": "adHighCpu",
+    "config": "B2",
+    "split": "dev",
+    "stale": "chạy bằng pipeline cũ, cần chạy lại"
+   },
+   {
+    "case": "adHighCpu",
+    "config": "Full",
+    "split": "dev",
+    "stale": "chạy bằng pipeline cũ, cần chạy lại"
+   }
+  ],
+  "note": "2 ca có kết quả hiện hành (2 dev, 0 test; danh mục có 6 ca), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.",
   "warnings": []
  }
 }
