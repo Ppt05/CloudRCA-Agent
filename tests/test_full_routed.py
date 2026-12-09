@@ -162,6 +162,50 @@ class VerdictRuleTests(unittest.TestCase):
             self.assertNotIn(VERDICT_RULE, prompt, role)
 
 
+    def test_trace_data_never_refutes_a_resource_hypothesis(self):
+        from backend.agents import VERDICT_RULE
+        self.assertIn('"refutes" only when your observations include the kind of data', VERDICT_RULE)
+        self.assertIn("never refute a resource hypothesis", VERDICT_RULE)
+
+
+class MissingReportListsTests(unittest.TestCase):
+    setUp = RoutedTests.setUp
+
+    def test_fill_missing_lists_keeps_given_values(self):
+        from backend.agents import fill_missing_lists
+        draft = {"summary": {"text": "s", "evidence_ids": []}, "root_cause": None, "gaps": ["g"], "propagation": None}
+        filled = fill_missing_lists(draft)
+        self.assertEqual((filled["propagation"], filled["alternatives"], filled["next_steps"], filled["gaps"]), ([], [], [], ["g"]))
+        self.assertEqual(fill_missing_lists("not json object"), "not json object")
+
+    def run_draft(self, draft, routed):
+        budget, names = Budget(), self.names
+
+        class Calls:
+            def __init__(self):
+                self.budget = budget
+
+            def ask(self, role, messages, **kwargs):
+                self.budget.reserve_llm({"messages": messages})
+                if role == "coordinator":
+                    return {"content": json.dumps({"hypotheses": [{"service": n, "mechanism": "errors"} for n in names]})}
+                if role == "router":
+                    return {"content": json.dumps({"action": "synthesize"})}
+                if role.startswith("synthesizer"):
+                    return {"content": json.dumps(draft)}
+                return {"content": json.dumps({"findings": []})}
+
+        tools = SnapshotTools(self.data, self.payload, budget, nullcontext, lambda *args: None)
+        return investigate(self.payload, self.data, Calls(), tools, lambda *args: None, routed=routed)
+
+    def test_routed_draft_without_empty_lists_is_still_a_report(self):
+        draft = {"summary": {"text": "s", "evidence_ids": []}, "root_cause": None, "gaps": []}
+        report = self.run_draft(draft, routed=True)
+        self.assertIsNone(report.get("incomplete_reason"))
+        self.assertNotIn("report_schema_invalid", report.get("gaps", []))
+        self.assertEqual(report["propagation"], [])
+
+
 class NoLabelsInAgentInputTests(unittest.TestCase):
     setUp, run_with = RoutedTests.setUp, RoutedTests.run_with
 

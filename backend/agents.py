@@ -589,8 +589,18 @@ PLAN_RULE = (" State each hypothesis as one testable claim about one service's o
              "claims about other services or downstream impact.")
 VERDICT_RULE = (' Verdict "supports" when the observations show the hypothesis service itself faulty inside W (error '
                 "spans or error logs, or latency, CPU or memory above baseline), even if downstream impact is not observed; "
-                'mention downstream impact only in text. "refutes" when its own telemetry in W looks normal; otherwise '
-                '"inconclusive".')
+                'mention downstream impact only in text. "refutes" only when your observations include the kind of data that '
+                "tests the hypothesis mechanism and it looks normal in W (trace spans cannot show CPU or memory saturation, "
+                'so they never refute a resource hypothesis); otherwise "inconclusive".')
+# Second and final post-dev adjustment (09/12/2026): a draft that leaves out an empty list field is completed with
+# [] before schema validation; the validator rules are unchanged. Full-Routed only, so recorded Full replays match.
+REPORT_LISTS = ("propagation", "alternatives", "gaps", "next_steps")
+
+
+def fill_missing_lists(draft):
+    if not isinstance(draft, dict):
+        return draft
+    return {**draft, **{key: [] for key in REPORT_LISTS if draft.get(key) is None}}
 
 
 def investigate(payload, correlation, calls, tools, event, routed=False):
@@ -740,6 +750,8 @@ def investigate(payload, correlation, calls, tools, event, routed=False):
                          "If confirmed_hypotheses is not empty, root_cause must state the first confirmed hypothesis (its service and mechanism) citing its evidence IDs; "
                          "otherwise root_cause may be null if evidence is insufficient. Every root/propagation claim needs evidence IDs. Evidence integrity does not establish causal truth.", data, limit=2000)
         for attempt in range(2):
+            if routed:
+                draft = fill_missing_lists(draft)
             try:
                 report, problems = validate_report(draft, correlation["evidence"], services, edges)
             except ValidationError:
