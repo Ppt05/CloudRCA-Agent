@@ -155,6 +155,8 @@ Lời gọi lưu ở `datasets/runs/<ca>/Full-Routed-*.json`.
 
 **Hiệu chỉnh trên dev:** Sau lần chạy dev đầu tiên, Full-Routed được chỉnh **2 vòng** trên dev rồi chốt (tag `experiment-a-freeze`): (1) mỗi giả thuyết chỉ nói về lỗi của chính một service, agent chấm "supports" khi chính service đó lỗi trong W; (2) chỉ được "refutes" khi dữ liệu đang xem kiểm được đúng cơ chế (trace không bác giả thuyết CPU/RAM), và báo cáo thiếu danh sách rỗng được điền `[]` trước khi kiểm schema. Lần 1 agent tự kết luận đúng 1/2 ca dev, sau vòng 1 là 0/2, sau vòng 2 là 2/2. Hai ca dev vì vậy không còn là dữ liệu độc lập; chỉ tập test (chạy một lần sau khi chốt) mới dùng để báo cáo kết quả.
 
+**Thu tập test (09/12/2026):** hợp lệ `paymentUnreachable`, `cartFailure`; bị loại `adFailure` (2 span lỗi ở `ad` < `MIN_FAULT_ERRORS` = 3) và `productCatalogFailure` (0 span lỗi, cả lần thu lại sau khi restart product-catalog). Ngưỡng giữ nguyên.
+
 **Giới hạn (ghi vào luận văn):** không chạy thực nghiệm cắt bớt thành phần (thứ tự cố định thay router, bỏ manh mối đồ thị, bỏ validator) vì quota LLM có hạn, nên chưa tách riêng được đóng góp của router, đồ thị và validator. Cột *Removed* cho biết validator đã gỡ bao nhiêu phát biểu không có căn cứ khỏi bản nháp của Full-Routed.
 
 

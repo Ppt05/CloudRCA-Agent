@@ -95,7 +95,19 @@ Các chỉ số:
 | B2 | 0,00 | 0,50 | 0,40 | 6.343 | – | – |
 | Full-Routed | 1,00 | 1,00 | 1,00 | 24.328 | 0% | 1,00 (2) |
 
-Kết quả tập test: đang chờ chạy. Bảng đầy đủ ở `datasets/results/summary.md` và trang `/results`. Bản nháp bài báo: [docs/bai-bao-nhap.md](docs/bai-bao-nhap.md).
+### Tập test (chạy 1 lần trên cấu hình đã chốt; 2 ca hợp lệ, 2 ca bị loại, xem *Giới hạn*)
+
+| Cấu hình | AC@1 | AC@3 | Avg@5 | Token TB/ca | Giây TB/ca | Citation | Fallback B1 | AC@1 self (n) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| B0 | 0,50 | 1,00 | 0,90 | 0 | 14 | – | – | – |
+| B1 | 1,00 | 1,00 | 1,00 | 0 | 14 | – | – | – |
+| B2 | 0,50 | 1,00 | 0,90 | 5.494 | 22 | 0,94 | – | – |
+| Full-Routed | 0,50 | 1,00 | 0,90 | 21.930 | 175 | 1,00 | 0% | 0,50 (2) |
+
+- **cartFailure** (đáp án: cart). Full-Routed kiểm cart bằng trace rồi log/metric, cả hai *supports*, router dừng vì giả thuyết đã xác nhận: kết luận *cart, lỗi kết nối Redis làm cart tự lỗi* (7 lượt LLM, 16.374 token). B2 cũng đúng: *cart, lỗi kết nối Redis*.
+- **paymentUnreachable** (đáp án: checkout, vì checkout được cấu hình sai địa chỉ của payment). Full-Routed kiểm checkout (trace *supports*, log *inconclusive*) rồi frontend-proxy, hết ngân sách (11 lượt LLM, 27.485 token) và kết luận *payment, phân giải tên trả về danh sách địa chỉ rỗng*: cơ chế đúng (không tới được payment) nhưng quy cho service bị gọi thay vì service gọi, nên checkout xếp hạng 2. B2 sai theo cùng kiểu (*payment, timeout khi gọi Charge*). B1 xếp checkout hạng 1.
+
+Với n = 2, các con số trên chỉ mang tính minh hoạ, không đủ để kết luận phương pháp nào tốt hơn. Bảng đầy đủ ở `datasets/results/summary.md` và trang `/results`. Bản nháp bài báo: [docs/bai-bao-nhap.md](docs/bai-bao-nhap.md).
 
 ## Triển khai lên Kubernetes
 
@@ -135,6 +147,7 @@ tests/       unittest + fixture tổng hợp
   - vòng 2: chỉ được bác bỏ bằng dữ liệu kiểm được đúng cơ chế, và tự điền danh sách rỗng còn thiếu trong báo cáo.
 
   Số ca tự kết luận đúng qua các lần là 1/2, 0/2, 2/2. Kết quả chính phải lấy từ tập test.
+- **Hai ca test bị loại.** Lần thu ngày 09/12/2026, bộ kiểm snapshot loại 2/4 ca test theo tiêu chí định trước (`no_fault_signal_in_W`: service gốc phải có ≥ 3 span lỗi trong W và nhiều hơn B). `adFailure` chỉ có 2 span lỗi ở `ad` (cờ của demo chỉ làm khoảng 1/10 lượt GetAds lỗi); `productCatalogFailure` không sinh lỗi nào ở `product-catalog` trong cả 2 lần thu, kể cả sau khi khởi động lại service. Ngưỡng không được hạ sau khi xem dữ liệu test. Tập test vì vậy còn 2 ca (`paymentUnreachable`, `cartFailure`).
 - **Không có ablation.** Vì quota LLM có hạn, không có thực nghiệm thay router bằng thứ tự cố định, bỏ manh mối đồ thị hay bỏ validator, nên chưa tách được đóng góp của từng thành phần. Cột *Removed* cho biết validator gỡ bao nhiêu phát biểu không có căn cứ khỏi bản nháp của Full-Routed.
 - **Log có thể lộ lỗi.** Một số cờ lỗi của demo ghi thông điệp lỗi khá rõ trong log, làm bài toán dễ hơn thực tế.
 - **Citation hợp lệ không phải nhân quả.** Validator chỉ kiểm rằng chuỗi lan truyền không mâu thuẫn với đồ thị gọi.
