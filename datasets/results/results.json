@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-09T12:52:28+00:00",
- "git_commit": "163e19bc6d3cb4da616f9fcb986864a1fe0786c0",
+ "generated_at": "2026-12-09T13:00:41+00:00",
+ "git_commit": "6bc4e19bfce9adf2cbdf7922c1e77e8f2b85da1f",
  "rows": [
   {
    "case": "paymentFailure",
@@ -80,35 +80,6 @@
    "propagation_validity": 0.0
   },
   {
-   "case": "paymentFailure",
-   "split": "dev",
-   "difficulty": "easy",
-   "config": "Full-Routed",
-   "run": 1,
-   "truth": "payment",
-   "ranking": [
-    "payment",
-    "shipping",
-    "product-catalog",
-    "frontend-proxy",
-    "checkout"
-   ],
-   "hit_rank": 1,
-   "citation_validity": 1.0,
-   "llm_calls": 10,
-   "total_tokens": 21329,
-   "seconds": 172.687,
-   "partial": true,
-   "full_fallback": true,
-   "llm_fallbacks": 0,
-   "models": [
-    "groq:openai/gpt-oss-120b"
-   ],
-   "claims_removed_rate": 0.0,
-   "root_source_types": 0,
-   "propagation_validity": 1.0
-  },
-  {
    "case": "adHighCpu",
    "split": "dev",
    "difficulty": "hard",
@@ -186,6 +157,35 @@
    "propagation_validity": 0.0
   },
   {
+   "case": "paymentFailure",
+   "split": "dev",
+   "difficulty": "easy",
+   "config": "Full-Routed",
+   "run": 1,
+   "truth": "payment",
+   "ranking": [
+    "payment",
+    "shipping",
+    "product-catalog",
+    "frontend-proxy",
+    "checkout"
+   ],
+   "hit_rank": 1,
+   "citation_validity": 0.8,
+   "llm_calls": 7,
+   "total_tokens": 16684,
+   "seconds": 107.359,
+   "partial": true,
+   "full_fallback": true,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.8,
+   "root_source_types": 0,
+   "propagation_validity": 0.0
+  },
+  {
    "case": "adHighCpu",
    "split": "dev",
    "difficulty": "hard",
@@ -201,17 +201,17 @@
    ],
    "hit_rank": 1,
    "citation_validity": 1.0,
-   "llm_calls": 9,
-   "total_tokens": 17324,
-   "seconds": 149.546,
-   "partial": false,
-   "full_fallback": false,
+   "llm_calls": 11,
+   "total_tokens": 18629,
+   "seconds": 134.828,
+   "partial": true,
+   "full_fallback": true,
    "llm_fallbacks": 0,
    "models": [
     "groq:openai/gpt-oss-120b"
    ],
-   "claims_removed_rate": 0.5,
-   "root_source_types": 1,
+   "claims_removed_rate": 1.0,
+   "root_source_types": 0,
    "propagation_validity": 0.0
   }
  ],
@@ -299,18 +299,18 @@
     "AC@1": 1.0,
     "AC@3": 1.0,
     "Avg@5": 1.0,
-    "citation_validity": 1.0,
-    "mean_tokens": 19326.5,
-    "mean_seconds": 161.12,
-    "partial_rate": 0.5,
+    "citation_validity": 0.9,
+    "mean_tokens": 17656.5,
+    "mean_seconds": 121.09,
+    "partial_rate": 1.0,
     "mechanism_score": null,
-    "claims_removed_rate": 0.25,
-    "root_source_types": 0.5,
-    "propagation_validity": 0.5,
-    "AC@1_per_1k_tokens": 0.0517,
-    "fallback_rate": 0.5,
-    "AC@1_self": 1.0,
-    "n_self": 1,
+    "claims_removed_rate": 0.9,
+    "root_source_types": 0,
+    "propagation_validity": 0.0,
+    "AC@1_per_1k_tokens": 0.0566,
+    "fallback_rate": 1.0,
+    "AC@1_self": null,
+    "n_self": 0,
     "runs": 1,
     "n_cases": 2,
     "AC@1_sd": null,
