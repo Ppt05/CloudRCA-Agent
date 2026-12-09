@@ -37,7 +37,14 @@ def _spans(payload: dict, bounds: list[int]):
 
 
 # Cases whose fault is resource pressure rather than errors: checked on this metric instead.
-RESOURCE_CASES = {"adHighCpu": "cpu"}
+RESOURCE_CASES = {"adHighCpu": "cpu", "emailMemoryLeak": "memory"}
+# Error check first; when the root shows too few errors, a raised metric counts instead.
+ERRORS_OR_RESOURCE_CASES = {"recommendationCacheFailure": "memory"}
+# Slowness faults: the root service's p95 span duration in W must reach MIN_LATENCY_RATIO times its B p95.
+LATENCY_CASES = {"productCatalogLockContention"}
+MIN_LATENCY_RATIO = 2.0
+# Fewer root spans than this in W or B is too little data for a p95.
+MIN_LATENCY_SPANS = 20
 # An error fault must show at least this many root-service error spans in W (and more than in B).
 MIN_FAULT_ERRORS = 3
 # A resource fault must raise the root container's mean W metric to this multiple of its B mean.
@@ -56,22 +63,49 @@ def _mean_metric(payload: dict, bounds, service: str, resource: str) -> float | 
     return sum(values) / len(values) if values else None
 
 
-def fault_observed(payload: dict, root_service: str, resource: str | None = None) -> bool:
+def _p95_duration(payload: dict, bounds, service: str) -> float | None:
+    durations = sorted(span.get("duration", 0) for name, span in _spans(payload, bounds) if name == service)
+    if len(durations) < MIN_LATENCY_SPANS:
+        return None
+    return durations[min(len(durations) - 1, int(0.95 * len(durations)))]
+
+
+def _resource_raised(payload: dict, root_service: str, resource: str) -> bool:
+    baseline = payload.get("baseline")
+    w = _mean_metric(payload, payload["window"], root_service, resource)
+    b = _mean_metric(payload, baseline, root_service, resource) if baseline else None
+    return w is not None and b is not None and w >= MIN_RESOURCE_RATIO * b and w > b
+
+
+def fault_observed(payload: dict, root_service: str, resource: str | None = None, *,
+                   fallback_resource: str | None = None, latency: bool = False) -> bool:
     """True when W shows the injected fault at the root service, so a flag that never took effect is caught."""
     baseline = payload.get("baseline")
+    if latency:
+        w = _p95_duration(payload, payload["window"], root_service)
+        b = _p95_duration(payload, baseline, root_service) if baseline else None
+        return w is not None and b is not None and w >= MIN_LATENCY_RATIO * b and w > b
     if resource:
-        w = _mean_metric(payload, payload["window"], root_service, resource)
-        b = _mean_metric(payload, baseline, root_service, resource) if baseline else None
-        return w is not None and b is not None and w >= MIN_RESOURCE_RATIO * b and w > b
+        return _resource_raised(payload, root_service, resource)
     w_errors = _root_errors(payload, payload["window"], root_service)
     b_errors = _root_errors(payload, baseline, root_service) if baseline else 0
-    return w_errors >= MIN_FAULT_ERRORS and w_errors > b_errors
+    if w_errors >= MIN_FAULT_ERRORS and w_errors > b_errors:
+        return True
+    return bool(fallback_resource) and _resource_raised(payload, root_service, fallback_resource)
 
 
-def validate_capture(payload: dict, root_service: str | None, resource: str | None = None) -> tuple[bool, list[str]]:
+def fault_check(case: str) -> dict:
+    """The predefined check for one case, as keyword arguments to validate_capture."""
+    return {"resource": RESOURCE_CASES.get(case), "fallback_resource": ERRORS_OR_RESOURCE_CASES.get(case),
+            "latency": case in LATENCY_CASES}
+
+
+def validate_capture(payload: dict, root_service: str | None, resource: str | None = None, *,
+                     fallback_resource: str | None = None, latency: bool = False) -> tuple[bool, list[str]]:
     if not any(True for _ in _spans(payload, payload["window"])):
         return False, ["no_spans_in_W"]
-    if root_service and not fault_observed(payload, root_service, resource):
+    if root_service and not fault_observed(payload, root_service, resource,
+                                           fallback_resource=fallback_resource, latency=latency):
         return False, ["no_fault_signal_in_W"]
     reasons = []
     if payload.get("baseline") and root_service and _root_errors(payload, payload["baseline"], root_service):
@@ -108,7 +142,7 @@ def main() -> None:
         result = capture(config, window, baseline, client=client, kubectl=kubectl)
     payload = result["payload"]
     SnapshotAnalysisInput.model_validate(payload)
-    valid, reasons = validate_capture(payload, CASES[args.case].root_service, RESOURCE_CASES.get(args.case))
+    valid, reasons = validate_capture(payload, CASES[args.case].root_service, **fault_check(args.case))
     text = json.dumps(payload, separators=(",", ":"))
     out = ROOT / "datasets" / "snapshots" / args.case
     out.mkdir(parents=True, exist_ok=True)

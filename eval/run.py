@@ -244,13 +244,13 @@ def summarize(rows: list[dict], manual_scores: dict) -> dict:
     by_difficulty = [{"config": c, "difficulty": d, **_aggregate(g, manual_scores)}
                      for (c, d), g in sorted(groups.items(), key=lambda kv: (kv[0][1], order.get(kv[0][0], 9)))]
     cases = {r["case"] for r in rows}
-    dev, test = (len({r["case"] for r in rows if r["split"] == split}) for split in ("dev", "test"))
+    dev, test, test2 = (len({r["case"] for r in rows if r["split"] == split}) for split in ("dev", "test", "test2"))
     most = max((r.get("run", 1) for r in rows), default=1)
     repeat = ("mỗi ca chạy 1 lần" if most == 1 else
               f"cấu hình có LLM chạy tới {most} lần trên cùng snapshot, AC@k ghi trung bình ± độ lệch chuẩn giữa các lần chạy; "
               "B0/B1 tất định nên chạy 1 lần")
     return {"by_config_split": by_split, "by_config_difficulty": by_difficulty, "stale": stale,
-            "note": f"{len(cases)} ca có kết quả hiện hành ({dev} dev, {test} test; danh mục có {len(CASES)} ca), "
+            "note": f"{len(cases)} ca có kết quả hiện hành ({dev} dev, {test} test, {test2} test bổ sung; danh mục có {len(CASES)} ca), "
                     f"{repeat}; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê."}
 
 
@@ -323,7 +323,7 @@ def merge_rows(old: list[dict], new: list[dict], *, ran: set[str], skipped: set[
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--split", choices=("dev", "test", "all"), default="all")
+    parser.add_argument("--split", choices=("dev", "test", "test2", "all"), default="all")
     # Default = every config: B0, B1, B2 and Full-Routed (the method).
     parser.add_argument("--configs", default=",".join(CONFIGS))
     parser.add_argument("--runs", type=int, default=1, choices=range(1, 6), metavar="1-5",

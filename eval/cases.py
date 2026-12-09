@@ -12,7 +12,7 @@ class Case(NamedTuple):
     on_variant: str
     root_service: str
     mechanism: str
-    split: Literal["dev", "test"]
+    split: Literal["dev", "test", "test2"]  # test2: supplementary test cases, added on 2026-12-10
     difficulty: Literal["easy", "medium", "hard"]
     description: str  # neutral symptom report given to the incident; no flag or root service names
 
@@ -36,4 +36,15 @@ CASES: dict[str, Case] = {
     "paymentUnreachable": Case("paymentUnreachable", "on", "checkout",
                                "checkout is configured with a bad payment address and cannot connect",
                                "test", "hard", "Người dùng báo không hoàn tất được đơn hàng."),
+    # Supplementary test split, added after the first test run excluded 2 of 4 test cases.
+    # Fixed, with their validity checks in scripts/experiment/export.py, before any capture.
+    "emailMemoryLeak": Case("emailMemoryLeak", "10000x", "email",
+                            "email leaks memory on every request; its container memory keeps growing",
+                            "test2", "hard", "Đặt hàng chậm dần theo thời gian, đôi lúc bước xác nhận đơn treo lâu."),
+    "recommendationCacheFailure": Case("recommendationCacheFailure", "on", "recommendation",
+                                       "recommendation cache fails and keeps growing; ListRecommendations slows or fails",
+                                       "test2", "medium", "Trang sản phẩm tải chậm, phần gợi ý đôi khi không hiển thị."),
+    "productCatalogLockContention": Case("productCatalogLockContention", "on", "product-catalog",
+                                         "lock contention on the product catalog database raises product lookup latency",
+                                         "test2", "hard", "Duyệt danh mục và mở trang sản phẩm chậm hơn bình thường."),
 }
