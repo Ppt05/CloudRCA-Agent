@@ -231,5 +231,5 @@ muốn chạy code mới: build tag mới -> helm upgrade
 
 **Tự kiểm tra:**
 - *Sửa code xong, cụm có tự cập nhật không?* Không: phải build image tag mới rồi `helm upgrade`.
-- *Agent có quyền sửa gì trong cụm không?* Không: Role trong `deploy/helm/cloudrca/templates/rbac.yaml` chỉ cho `list`; F11 kiểm 17/17 bằng `kubectl auth can-i`.
+- *Agent có quyền sửa gì trong cụm không?* Không: Role của worker (`rbac.workerRules` trong `deploy/helm/cloudrca/values.yaml`) chỉ có get/list/watch, không đọc Secret, không exec; F11 kiểm 17/17 bằng `kubectl auth can-i`.
 - *Tắt cụm có mất báo cáo không?* Không: Postgres nằm trên PVC (F12). Nhưng Jaeger/OpenSearch/Prometheus của demo thì mất dữ liệu cũ.
