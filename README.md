@@ -107,18 +107,47 @@ Các chỉ số:
 - **cartFailure** (đáp án: cart). Full-Routed kiểm cart bằng trace rồi log/metric, cả hai *supports*, router dừng vì giả thuyết đã xác nhận: kết luận *cart, lỗi kết nối Redis làm cart tự lỗi* (7 lượt LLM, 16.374 token). B2 cũng đúng: *cart, lỗi kết nối Redis*.
 - **paymentUnreachable** (đáp án: checkout, vì checkout được cấu hình sai địa chỉ của payment). Full-Routed kiểm checkout (trace *supports*, log *inconclusive*) rồi frontend-proxy, hết ngân sách (11 lượt LLM, 27.485 token) và kết luận *payment, phân giải tên trả về danh sách địa chỉ rỗng*: cơ chế đúng (không tới được payment) nhưng quy cho service bị gọi thay vì service gọi, nên checkout xếp hạng 2. B2 sai theo cùng kiểu (*payment, timeout khi gọi Charge*). B1 xếp checkout hạng 1.
 
+### Tập test bổ sung (test2: 4 ca hợp lệ, chạy 1 lần)
+
+Lỗi độ trễ (khoá DB), bộ nhớ (email rò bộ nhớ tới crash), service biến mất (scale `ad` về 0) và CPU (giới hạn CPU của `cart`). Ca, tiêu chí hợp lệ và nhãn loại lỗi được commit trước khi thu; `recommendationOOM` bị loại vì không xảy ra OOMKill. Lần chạy đầu quên đặt `CLOUDRCA_ENV_FILE` nên không gọi LLM nào (0 token); lần chạy lại đúng cấu hình là lần chạy LLM duy nhất trên test2.
+
+| Cấu hình | AC@1 | AC@3 | Avg@5 | Token TB/ca | Citation | Đúng loại lỗi |
+| --- | --- | --- | --- | --- | --- | --- |
+| B0 | 0,00 | 0,00 | 0,10 | 0 | – | – |
+| B1 | 0,25 | 0,50 | 0,45 | 0 | – | – |
+| B2 | 0,75 | 1,00 | 0,90 | 6.208 | 1,00 | 0,25 |
+| Full-Routed | 0,25 | 0,50 | 0,45 | 18.349 | 1,00 | 0,00 |
+| Full-Routed-v2 | 0,25 | 0,50 | 0,45 | 18.349 | 1,00 | 0,00 |
+
+**Full-Routed-v2** là phương pháp chính phiên bản mới: cùng lượt chạy của Full-Routed (không thêm token), thêm một luật tất định (`eval/anchor.py`): giữ hạng 1 của B1 trừ khi tác tử có bằng chứng trực tiếp. Luật được chốt (tag `experiment-b-freeze`) trước khi thu test2. Trên 4 ca cũ nó là dữ liệu phát triển (`v2-dev`), không phải kết quả test.
+
+### Gộp 6 ca test (2 test + 4 test2)
+
+| Cấu hình | AC@1 | AC@3 | Avg@5 | Token TB/ca | Citation | Đúng loại lỗi |
+| --- | --- | --- | --- | --- | --- | --- |
+| B0 | 0,17 | 0,33 | 0,37 | 0 | – | – |
+| B1 | 0,50 | 0,67 | 0,63 | 0 | – | – |
+| B2 | 0,67 | 1,00 | 0,90 | 5.970 | 0,98 | 0,33 |
+| Full-Routed | 0,33 | 0,67 | 0,60 | 19.542 | 1,00 | 0,33 |
+| Full-Routed-v2 (chỉ test2, n = 4) | 0,25 | 0,50 | 0,45 | 18.349 | 1,00 | 0,00 |
+
+### Ablation: bỏ validator (từ bản nháp đã lưu, 0 token, 8 ca)
+
+Bản nháp gửi thẳng không qua validator: AC@1 0,62 (cuối 0,50, nhưng 3 bản nháp không nêu gốc nên rơi về B1); ID bằng chứng hợp lệ 100% ở cả hai; **46% phát biểu không có căn cứ sẽ được gửi đi** (8/8 báo cáo), chủ yếu chuỗi lan truyền không có cạnh gọi hoặc span lỗi trong W (chỉ 7% bước lan truyền của bản nháp hợp lệ). Chi tiết: `datasets/results/ablation.md`.
+
 ### Đọc kết quả thế nào
 
-- **RQ1 (B1 có tốt hơn B0 không): có.** B1 đúng hạng 1 ở cả 4 ca hợp lệ, B0 đúng 1/4. Service báo nhiều lỗi nhất thường chỉ chịu lỗi lan.
-- **RQ2 (Full-Routed có tốt hơn B2 không): không, trên dữ liệu hiện có.** Trên test hai cấu hình ngang nhau (AC@1 = 0,50), và Full-Routed không tốt hơn B1 (1,00). Với n = 2, không đủ để nói Full-Routed kém hơn; chỉ có thể nói nó không tốt hơn.
-- **RQ3 (báo cáo có bám bằng chứng không): có, nhờ validator.** Validator gỡ 38–50% phát biểu trong bản nháp; báo cáo cuối của Full-Routed có Citation = 1,00 ở cả dev và test (B2: 0,94 trên test).
-- **Bài học:** B1 tìm *ở đâu*; agent giải thích *vì sao* với bằng chứng kiểm chứng được. Ở paymentUnreachable, việc để LLM ghi đè thứ hạng của B1 đã làm kết quả tệ đi (phân tích sau thực nghiệm, xem mục 6.2 bản nháp bài báo). Ý tưởng "giữ service gốc theo B1 trừ khi có bằng chứng bác bỏ" chỉ là hướng phát triển, chưa được thử.
+- **Không phương pháp nào thắng ở mọi loại lỗi.** Với lỗi lộ thành span lỗi (trả về, kết nối), B1 đúng 4/4 ca dev/test. Với lỗi mà service gốc *im lặng* hoặc chỉ chậm (crash, scale về 0, khoá DB), B1 xếp bên gọi lên đầu và chỉ đúng 1/4. LLM một lượt (B2) ngược lại: 1/2 trên test, 3/4 trên test2.
+- **RQ1 (B1 có tốt hơn B0 không): có, nhưng chỉ với lỗi lộ thành span lỗi.** Gộp 6 ca test: 0,50 so với 0,17.
+- **RQ2 (Full-Routed có tốt hơn B2 không): không.** Gộp 6 ca test: 0,33 so với 0,67, tốn khoảng 3 lần token. Tác tử đặt giả thuyết từ Top-5 của B1 nên *bị neo vào B1*: trên cả 4 ca test2 nó đồng ý với hạng 1 của B1, kể cả khi B1 sai. Vì vậy v2 ("tin B1") cũng không đổi được kết quả nào.
+- **RQ3 (báo cáo có bám bằng chứng không): có, với điều kiện có validator.** Citation = 1,00 trên mọi tập; bỏ validator thì 46% phát biểu không có căn cứ được gửi đi. Nhưng có căn cứ chưa phải đúng: chỉ số tự động "đúng loại lỗi" chỉ 0,33, vì báo cáo thường gọi lỗi tài nguyên là lỗi trả về.
+- **Hướng phát triển** (chưa thử, không hiệu chỉnh trên test2): cho tác tử đặt giả thuyết cả từ tín hiệu B1 không bắt được, như service biến mất khỏi trace, sự kiện k8s Warning, độ trễ và tài nguyên tự thân, thay vì chỉ xếp lại danh sách của B1.
 
-Với n = 2, các con số trên chỉ mang tính chỉ báo. Bảng đầy đủ ở `datasets/results/summary.md` và trang `/results`. Bản nháp bài báo: [docs/bai-bao-nhap.md](docs/bai-bao-nhap.md).
+Với 6 ca test, các con số trên chỉ mang tính chỉ báo. Bảng đầy đủ ở `datasets/results/summary.md` và trang `/results`. Bản nháp bài báo: [docs/bai-bao-nhap.md](docs/bai-bao-nhap.md).
 
 ## Triển khai lên Kubernetes
 
-Nhánh `deploy/k8s-helm` (chưa merge) chứa:
+Nhánh `deploy/k8s-helm` (chưa merge vào main; đang chạy image `v0.2.0` trên GKE, build từ code có Full-Routed và v2) chứa:
 - Dockerfile cho api/worker và web;
 - Helm chart cho namespace `cloudrca-app`: PostgreSQL có PVC, worker có Role chỉ đọc trong `depgraph-lab`, LLM key lấy từ Secret ngoài Git, NetworkPolicy default-deny;
 - runbook `docs/k8s-runbook.md`.
@@ -138,7 +167,7 @@ Set-Location frontend; npx.cmd tsc --noEmit; npm.cmd run test:unit; npm.cmd run 
 ```text
 backend/     FastAPI, worker, agent LangGraph (router, validator), LLM adapter, migrations
 shared/      capture, snapshot, trace stats, B1, correlation, redaction
-eval/        B2 và đánh giá B0/B1/B2/Full-Routed
+eval/        B2, đánh giá B0/B1/B2/Full-Routed/v2, loại lỗi, ablation validator, phiếu chấm mù
 frontend/    Next.js: trang điều tra và /results
 scripts/     launcher demo, smoke test, công cụ thực nghiệm (discover, inject, export)
 datasets/    cấu hình capture và kết quả; snapshots/, runs/, labels/ không vào Git
@@ -148,14 +177,16 @@ tests/       unittest + fixture tổng hợp
 
 ## Giới hạn đã biết
 
-- **Quy mô nhỏ.** Chỉ 4 ca hợp lệ (2 dev, 2 test) trên một hệ thống (OpenTelemetry Demo), mỗi ca chạy 1 lần; tập test bổ sung (test2: emailMemoryLeak, productCatalogLockContention) đang thu, recommendationCacheFailure bị loại ở bước thử nhanh. Kết quả chỉ mang tính chỉ báo và không có kiểm định thống kê.
+- **Quy mô nhỏ.** 8 ca hợp lệ (2 dev, 2 test, 4 test2) trên một hệ thống (OpenTelemetry Demo), mỗi ca chạy 1 lần. `recommendationCacheFailure` bị loại ở bước thử nhanh, `recommendationOOM` bị loại vì không xảy ra OOMKill. Kết quả chỉ mang tính chỉ báo và không có kiểm định thống kê.
+- **Tập test2 được thêm sau lần chạy test đầu,** vì tập test chỉ còn 2 ca. Cấu hình phương pháp không đổi; ca, tiêu chí và nhãn loại lỗi chốt trước khi thu.
 - **Hai ca dev không độc lập.** Sau lần chạy dev đầu, Full-Routed được chỉnh **2 vòng** trên dev rồi mới chốt:
   - vòng 1: giả thuyết nói về lỗi của chính một service;
   - vòng 2: chỉ được bác bỏ bằng dữ liệu kiểm được đúng cơ chế, và tự điền danh sách rỗng còn thiếu trong báo cáo.
 
   Số ca tự kết luận đúng qua các lần là 1/2, 0/2, 2/2. Kết quả chính phải lấy từ tập test.
 - **Hai ca test bị loại.** Lần thu ngày 09/12/2026, bộ kiểm snapshot loại 2/4 ca test theo tiêu chí định trước (`no_fault_signal_in_W`: service gốc phải có ≥ 3 span lỗi trong W và nhiều hơn B). `adFailure` chỉ có 2 span lỗi ở `ad` (cờ của demo chỉ làm khoảng 1/10 lượt GetAds lỗi); `productCatalogFailure` không sinh lỗi nào ở `product-catalog` trong cả 2 lần thu, kể cả sau khi khởi động lại service. Ngưỡng không được hạ sau khi xem dữ liệu test. Tập test vì vậy còn 2 ca (`paymentUnreachable`, `cartFailure`).
-- **Không có ablation.** Vì quota LLM có hạn, không có thực nghiệm thay router bằng thứ tự cố định, bỏ manh mối đồ thị hay bỏ validator, nên chưa tách được đóng góp của từng thành phần. Cột *Removed* cho biết validator gỡ bao nhiêu phát biểu không có căn cứ khỏi bản nháp của Full-Routed.
+- **Ablation hạn chế.** Chỉ có ablation validator, tính từ bản nháp đã lưu. Vì quota LLM có hạn, chưa có thực nghiệm thay router bằng thứ tự cố định hay bỏ manh mối đồ thị.
+- **Chỉ số đúng loại lỗi thô.** Bảng từ khoá cố định (`eval/fault_type.py`), không chấm toàn bộ lời giải thích. Điểm chấm tay mù do một người chấm, nên không đo được độ đồng thuận.
 - **Log có thể lộ lỗi.** Một số cờ lỗi của demo ghi thông điệp lỗi khá rõ trong log, làm bài toán dễ hơn thực tế.
 - **Citation hợp lệ không phải nhân quả.** Validator chỉ kiểm rằng chuỗi lan truyền không mâu thuẫn với đồ thị gọi.
 - **LLM không tất định.** Đường điều tra có thể khác giữa các lần chạy; mọi quyết định của router được ghi lại.
