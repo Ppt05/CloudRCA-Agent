@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-10T01:41:01+00:00",
- "git_commit": "707f277c13549ed98bdcfd663f1c698c03f8699f",
+ "generated_at": "2026-12-10T09:30:22+00:00",
+ "git_commit": "44fd11cd5548ef9bf2f39d491d5409bd059b50a6",
  "rows": [
   {
    "case": "paymentFailure",
@@ -1148,6 +1148,230 @@
     "final_root": "cart",
     "reason": "agent_agrees"
    }
+  },
+  {
+   "case": "adManualGc",
+   "split": "test3",
+   "difficulty": "hard",
+   "config": "B0",
+   "run": 1,
+   "truth": "ad",
+   "ranking": [
+    "frontend",
+    "frontend-proxy"
+   ],
+   "hit_rank": null,
+   "citation_validity": null,
+   "llm_calls": 0,
+   "total_tokens": 0,
+   "seconds": 3.406,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": []
+  },
+  {
+   "case": "adManualGc",
+   "split": "test3",
+   "difficulty": "hard",
+   "config": "B1",
+   "run": 1,
+   "truth": "ad",
+   "ranking": [
+    "ad",
+    "frontend",
+    "shipping",
+    "cart",
+    "quote"
+   ],
+   "hit_rank": 1,
+   "citation_validity": null,
+   "llm_calls": 0,
+   "total_tokens": 0,
+   "seconds": 3.406,
+   "partial": true,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": []
+  },
+  {
+   "case": "recommendationScaleZero",
+   "split": "test3",
+   "difficulty": "medium",
+   "config": "B0",
+   "run": 1,
+   "truth": "recommendation",
+   "ranking": [
+    "frontend",
+    "frontend-proxy"
+   ],
+   "hit_rank": null,
+   "citation_validity": null,
+   "llm_calls": 0,
+   "total_tokens": 0,
+   "seconds": 7.844,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": []
+  },
+  {
+   "case": "recommendationScaleZero",
+   "split": "test3",
+   "difficulty": "medium",
+   "config": "B1",
+   "run": 1,
+   "truth": "recommendation",
+   "ranking": [
+    "frontend",
+    "payment",
+    "checkout",
+    "ad",
+    "cart"
+   ],
+   "hit_rank": null,
+   "citation_validity": null,
+   "llm_calls": 0,
+   "total_tokens": 0,
+   "seconds": 7.844,
+   "partial": true,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": []
+  },
+  {
+   "case": "productCatalogCpuThrottle",
+   "split": "test3",
+   "difficulty": "hard",
+   "config": "B0",
+   "run": 1,
+   "truth": "product-catalog",
+   "ranking": [
+    "frontend",
+    "frontend-proxy"
+   ],
+   "hit_rank": null,
+   "citation_validity": null,
+   "llm_calls": 0,
+   "total_tokens": 0,
+   "seconds": 8.921,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": []
+  },
+  {
+   "case": "productCatalogCpuThrottle",
+   "split": "test3",
+   "difficulty": "hard",
+   "config": "B1",
+   "run": 1,
+   "truth": "product-catalog",
+   "ranking": [
+    "frontend",
+    "product-catalog",
+    "checkout",
+    "quote",
+    "recommendation"
+   ],
+   "hit_rank": 2,
+   "citation_validity": null,
+   "llm_calls": 0,
+   "total_tokens": 0,
+   "seconds": 8.921,
+   "partial": true,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": []
+  },
+  {
+   "case": "adManualGc",
+   "split": "test3",
+   "difficulty": "hard",
+   "config": "B2",
+   "run": 1,
+   "truth": "ad",
+   "ranking": [
+    "ad",
+    "frontend",
+    "frontend-proxy",
+    "recommendation",
+    "kafka"
+   ],
+   "hit_rank": 1,
+   "citation_validity": 1.0,
+   "llm_calls": 1,
+   "total_tokens": 7513,
+   "seconds": 11.891,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.5,
+   "root_source_types": 3,
+   "propagation_validity": 0.0,
+   "fault_type_match": true
+  },
+  {
+   "case": "recommendationScaleZero",
+   "split": "test3",
+   "difficulty": "medium",
+   "config": "B2",
+   "run": 1,
+   "truth": "recommendation",
+   "ranking": [
+    "recommendation",
+    "frontend",
+    "frontend-proxy",
+    "kafka"
+   ],
+   "hit_rank": 1,
+   "citation_validity": 1.0,
+   "llm_calls": 1,
+   "total_tokens": 6205,
+   "seconds": 39.641,
+   "partial": true,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.6,
+   "root_source_types": 1,
+   "propagation_validity": 0.0,
+   "fault_type_match": true
+  },
+  {
+   "case": "productCatalogCpuThrottle",
+   "split": "test3",
+   "difficulty": "hard",
+   "config": "B2",
+   "run": 1,
+   "truth": "product-catalog",
+   "ranking": [
+    "frontend-proxy",
+    "frontend",
+    "product-catalog",
+    "recommendation",
+    "checkout"
+   ],
+   "hit_rank": 3,
+   "citation_validity": 1.0,
+   "llm_calls": 1,
+   "total_tokens": 5990,
+   "seconds": 44.969,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.3333333333333333,
+   "root_source_types": 1,
+   "propagation_validity": 0.0,
+   "fault_type_match": false
   }
  ],
  "summary": {
@@ -1491,6 +1715,84 @@
     "Avg@5_sd": null
    },
    {
+    "config": "B0",
+    "split": "test3",
+    "n": 3,
+    "AC@1": 0.0,
+    "AC@3": 0.0,
+    "Avg@5": 0.0,
+    "citation_validity": null,
+    "mean_tokens": 0,
+    "mean_seconds": 6.72,
+    "partial_rate": 0.0,
+    "mechanism_score": null,
+    "claims_removed_rate": null,
+    "root_source_types": null,
+    "propagation_validity": null,
+    "fault_type_rate": null,
+    "AC@1_per_1k_tokens": null,
+    "fallback_rate": null,
+    "AC@1_self": null,
+    "n_self": null,
+    "runs": 1,
+    "n_cases": 3,
+    "AC@1_sd": null,
+    "AC@3_sd": null,
+    "Avg@5_sd": null
+   },
+   {
+    "config": "B1",
+    "split": "test3",
+    "n": 3,
+    "AC@1": 0.3333333333333333,
+    "AC@3": 0.6666666666666666,
+    "Avg@5": 0.6,
+    "citation_validity": null,
+    "mean_tokens": 0,
+    "mean_seconds": 6.72,
+    "partial_rate": 1.0,
+    "mechanism_score": null,
+    "claims_removed_rate": null,
+    "root_source_types": null,
+    "propagation_validity": null,
+    "fault_type_rate": null,
+    "AC@1_per_1k_tokens": null,
+    "fallback_rate": null,
+    "AC@1_self": null,
+    "n_self": null,
+    "runs": 1,
+    "n_cases": 3,
+    "AC@1_sd": null,
+    "AC@3_sd": null,
+    "Avg@5_sd": null
+   },
+   {
+    "config": "B2",
+    "split": "test3",
+    "n": 3,
+    "AC@1": 0.6666666666666666,
+    "AC@3": 1.0,
+    "Avg@5": 0.8667,
+    "citation_validity": 1.0,
+    "mean_tokens": 6569.3,
+    "mean_seconds": 32.17,
+    "partial_rate": 0.3333333333333333,
+    "mechanism_score": null,
+    "claims_removed_rate": 0.4778,
+    "root_source_types": 1.6667,
+    "propagation_validity": 0.0,
+    "fault_type_rate": 0.6667,
+    "AC@1_per_1k_tokens": 0.1015,
+    "fallback_rate": null,
+    "AC@1_self": null,
+    "n_self": null,
+    "runs": 1,
+    "n_cases": 3,
+    "AC@1_sd": null,
+    "AC@3_sd": null,
+    "Avg@5_sd": null
+   },
+   {
     "config": "Full-Routed-v2",
     "split": "v2-dev",
     "n": 4,
@@ -1728,10 +2030,9 @@
    }
   ],
   "stale": [],
-  "note": "8 ca có kết quả hiện hành (2 dev, 2 test, 4 test bổ sung; danh mục có 12 ca), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.",
+  "note": "11 ca có kết quả hiện hành (2 dev, 2 test, 4 test bổ sung, 3 test3; danh mục có 16 ca), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.",
   "warnings": [
-   "recommendationCacheFailure: no snapshot exported",
-   "recommendationOOM: skipped, invalid capture ['no_fault_signal_in_W']"
+   "failedReadinessProbe: skipped, invalid capture ['no_fault_signal_in_W']"
   ]
  }
 }

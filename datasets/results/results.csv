@@ -39,3 +39,12 @@ adScaleZero,test2,medium,Full-Routed-v2,1,ad,frontend > product-catalog > fronte
 cartCpuThrottle,test2,hard,B2,1,cart,cart > checkout > frontend > frontend-proxy > payment,1,1.0,1,7362,54.0,False,False,0,groq:openai/gpt-oss-120b,0.0,1,,False,
 cartCpuThrottle,test2,hard,Full-Routed,1,cart,cart > checkout > frontend-proxy > frontend > ad,1,1.0,11,21079,213.688,False,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0,False,
 cartCpuThrottle,test2,hard,Full-Routed-v2,1,cart,cart > checkout > frontend-proxy > frontend > ad,1,1.0,11,21079,213.688,False,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0,False,"{'anchored': True, 'b1_top': 'cart', 'agent_root': 'cart', 'final_root': 'cart', 'reason': 'agent_agrees'}"
+adManualGc,test3,hard,B0,1,ad,frontend > frontend-proxy,,,0,0,3.406,False,False,0,,,,,,
+adManualGc,test3,hard,B1,1,ad,ad > frontend > shipping > cart > quote,1,,0,0,3.406,True,False,0,,,,,,
+recommendationScaleZero,test3,medium,B0,1,recommendation,frontend > frontend-proxy,,,0,0,7.844,False,False,0,,,,,,
+recommendationScaleZero,test3,medium,B1,1,recommendation,frontend > payment > checkout > ad > cart,,,0,0,7.844,True,False,0,,,,,,
+productCatalogCpuThrottle,test3,hard,B0,1,product-catalog,frontend > frontend-proxy,,,0,0,8.921,False,False,0,,,,,,
+productCatalogCpuThrottle,test3,hard,B1,1,product-catalog,frontend > product-catalog > checkout > quote > recommendation,2,,0,0,8.921,True,False,0,,,,,,
+adManualGc,test3,hard,B2,1,ad,ad > frontend > frontend-proxy > recommendation > kafka,1,1.0,1,7513,11.891,False,False,0,groq:openai/gpt-oss-120b,0.5,3,0.0,True,
+recommendationScaleZero,test3,medium,B2,1,recommendation,recommendation > frontend > frontend-proxy > kafka,1,1.0,1,6205,39.641,True,False,0,groq:openai/gpt-oss-120b,0.6,1,0.0,True,
+productCatalogCpuThrottle,test3,hard,B2,1,product-catalog,frontend-proxy > frontend > product-catalog > recommendation > checkout,3,1.0,1,5990,44.969,False,False,0,groq:openai/gpt-oss-120b,0.3333333333333333,1,0.0,False,
