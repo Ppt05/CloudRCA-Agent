@@ -189,6 +189,18 @@ class ApiWithoutDatabaseTests(unittest.TestCase):
             response = client.post(f"/api/incidents/{uuid4()}/investigations", json=wire)
             self.assertEqual(response.status_code, 422)
 
+    def test_foreign_origin_rejected_unless_configured(self):
+        from fastapi.testclient import TestClient
+        from backend.app import create_app
+        public = "https://demo.example.test"
+        with patch.dict(os.environ, {"CLOUDRCA_ALLOWED_ORIGINS": ""}):
+            with TestClient(create_app(Settings(require_auth=False))) as client:
+                self.assertEqual(client.post("/api/auth/logout", headers={"origin": public}).status_code, 403)
+        with patch.dict(os.environ, {"CLOUDRCA_ALLOWED_ORIGINS": public + "/"}):
+            with TestClient(create_app(Settings(require_auth=False))) as client:
+                self.assertNotEqual(client.post("/api/auth/logout", headers={"origin": public}).status_code, 403)
+                self.assertEqual(client.post("/api/auth/logout", headers={"origin": "https://evil.test"}).status_code, 403)
+
 
 @unittest.skipUnless(API_AVAILABLE and os.environ.get("CLOUDRCA_TEST_DATABASE_URL"),
                      "Real API/PostgreSQL roundtrip needs dependencies and an explicit dedicated local test database")

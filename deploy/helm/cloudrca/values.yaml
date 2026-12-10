@@ -82,6 +82,16 @@ web:
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 384Mi}
+  # Public HTTPS address for a demo (GKE Ingress + Google-managed certificate). Off by default:
+  # the web stays ClusterIP and is reached by kubectl port-forward. Login stays required.
+  public:
+    enabled: false
+    # DNS name pointing at the reserved global IP, e.g. 34-120-1-2.nip.io for IP 34.120.1.2.
+    host: ""
+    # Name of a reserved global static IP: gcloud compute addresses create <name> --global
+    staticIpName: ""
+    # Google front end and health-check ranges allowed into the web pod (NetworkPolicy).
+    lbSourceRanges: [130.211.0.0/22, 35.191.0.0/16]
 
 # Read-only access for the worker in target.namespace (F11). Never secrets, never writes.
 rbac:

@@ -60,6 +60,11 @@ spec:
           {{- include "cloudrca.containerSecurity" . | nindent 10 }}
           env:
             {{- include "cloudrca.databaseEnv" . | nindent 12 }}
+            {{- if .Values.web.public.enabled }}
+            # Browser origin of the public web address (Origin check) and Secure session cookie behind HTTPS.
+            - {name: CLOUDRCA_ALLOWED_ORIGINS, value: {{ printf "https://%s" .Values.web.public.host | quote }}}
+            - {name: CLOUDRCA_SECURE_COOKIE, value: "1"}
+            {{- end }}
             {{- with .Values.llm.geminiModel }}
             - {name: GEMINI_MODEL, value: {{ . | quote }}}
             {{- end }}
