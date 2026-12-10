@@ -41,6 +41,8 @@
     "recommendationCacheFailure",
     "adScaleZero",
     "recommendationOOM",
-    "cartCpuThrottle"
+    "cartCpuThrottle",
+    "recommendationScaleZero",
+    "productCatalogCpuThrottle"
   ]
 }

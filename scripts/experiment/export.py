@@ -41,11 +41,11 @@ RESOURCE_CASES = {"adHighCpu": "cpu", "emailMemoryLeak": "memory"}
 # Error check first; when the root shows too few errors, a raised metric counts instead.
 ERRORS_OR_RESOURCE_CASES = {"recommendationCacheFailure": "memory"}
 # Slowness faults: the root service's p95 span duration in W must reach MIN_LATENCY_RATIO times its B p95.
-LATENCY_CASES = {"productCatalogLockContention", "cartCpuThrottle"}
+LATENCY_CASES = {"productCatalogLockContention", "cartCpuThrottle", "adManualGc", "productCatalogCpuThrottle"}
 # Unavailability faults (10/12/2026): the root service's spans in W fall to at most MAX_ABSENT_SHARE of its B
 # spans (B needs >= MIN_LATENCY_SPANS spans). Event cases may pass instead on >= 1 Warning event of the root in W.
-ABSENT_CASES = {"adScaleZero"}
-EVENT_OR_ABSENT_CASES = {"recommendationOOM"}
+ABSENT_CASES = {"adScaleZero", "recommendationScaleZero"}
+EVENT_OR_ABSENT_CASES = {"recommendationOOM", "failedReadinessProbe"}
 MAX_ABSENT_SHARE = 0.1
 MIN_LATENCY_RATIO = 2.0
 # Fewer root spans than this in W or B is too little data for a p95.

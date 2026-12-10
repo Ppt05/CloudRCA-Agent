@@ -22,6 +22,8 @@ FAULTS = {
     "adScaleZero": ("scale", ["--replicas=0"]),
     "recommendationOOM": ("resources", ["--limits=memory=30Mi", "--requests=memory=30Mi"]),
     "cartCpuThrottle": ("resources", ["--limits=cpu=3m", "--requests=cpu=3m"]),
+    "recommendationScaleZero": ("scale", ["--replicas=0"]),
+    "productCatalogCpuThrottle": ("resources", ["--limits=cpu=1m", "--requests=cpu=1m"]),
 }
 
 

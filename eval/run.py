@@ -21,14 +21,14 @@ from statistics import mean, stdev
 
 from backend.analysis import analyze_input
 from backend.schemas import SnapshotAnalysisInput
-from eval.anchor import anchor_to_b1
+from eval.anchor import anchor_to_b1, v3_rank
 from eval.cases import CASES, FAULT_TYPES
 from eval.fault_type import fault_type_match, v2_root_report
 from eval.metrics import (ac_at_k, accuracy_per_1k_tokens, avg_at_k, citation_validity, claims_removed_rate,
                           hit_rank, propagation_validity, rank_full, root_source_types)
 
 ROOT = Path(__file__).parents[1] / "datasets"
-CONFIGS = ("B0", "B1", "B2", "Full-Routed", "Full-Routed-v2")
+CONFIGS = ("B0", "B1", "B2", "Full-Routed", "Full-Routed-v2", "Full-Routed-v3")
 # Full-Routed-v2 is derived from each Full-Routed session (eval/anchor.py): no extra LLM call or token.
 DERIVED_CONFIGS = {"Full-Routed-v2"}
 # v2 was designed after seeing these cases (paymentUnreachable in particular), so on them v2 is development
@@ -36,7 +36,11 @@ DERIVED_CONFIGS = {"Full-Routed-v2"}
 V2_DEV_CASES = {"paymentFailure", "adHighCpu", "cartFailure", "paymentUnreachable"}
 # Full-Routed is the method: an LLM router picks each step. Baselines: B0, B1 (no LLM) and B2 (one LLM call).
 # No ablation configs (fixed order, no graph leads, no validator) because of the LLM quota; see the runbook.
-AGENT_CONFIGS = {"Full-Routed"}
+AGENT_CONFIGS = {"Full-Routed", "Full-Routed-v3"}
+# Full-Routed-v3 (eval/anchor.py v3_rank, backend/candidates.py) is its own LLM session. It was designed after
+# test2, so every case captured before tag experiment-c-freeze is development data for it ("v3-dev").
+V3_DEV_CASES = {"paymentFailure", "adHighCpu", "cartFailure", "paymentUnreachable", "emailMemoryLeak",
+                "productCatalogLockContention", "adScaleZero", "cartCpuThrottle"}
 EVAL_SESSION_SECONDS = 900
 
 
@@ -128,17 +132,26 @@ def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT, runs
             budget, calls = _llm(settings, log)
             tools = SnapshotTools(correlation, payload, budget, nullcontext, lambda *args: None)
             started = time.monotonic()
-            report = investigate(payload, correlation, calls, tools, lambda *args: None, routed=True)
+            v3 = config == "Full-Routed-v3"
+            report = investigate(payload, correlation, calls, tools, lambda *args: None, routed=True, candidates=v3)
             ranking, fallback = rank_full(report, correlation["b1"]["ranking"])
+            decision = None
+            if v3:
+                ranking, decision = v3_rank([item["service"] for item in correlation["b1"]["ranking"]], report,
+                                            correlation.get("graph", {}).get("edges", []))
+                fallback = False
             draft = _first_draft(log, "synthesizer")
             row(config, ranking, seconds=b1_seconds + time.monotonic() - started, calls=log,
                 validity=citation_validity(draft, registry) if draft else None,
                 partial=report["root_cause"] is None or report.get("incomplete_reason")
                 or report["validation"].get("claims_removed"), fallback=fallback,
                 quality={**report_quality(draft, report, correlation),
-                         "fault_type_match": fault_type_match(report, FAULT_TYPES.get(case))})
+                         "fault_type_match": fault_type_match(
+                             v2_root_report(report, decision["final_root"]) if v3 else report, FAULT_TYPES.get(case))})
+            if v3:
+                rows[-1].update(v3_decision=decision, split="v3-dev" if case in V3_DEV_CASES else spec.split)
             _save_calls(root, case, config, log, report, run)
-            if "Full-Routed-v2" in configs:
+            if "Full-Routed-v2" in configs and not v3:
                 rows.append(derive_v2(rows[-1], [item["service"] for item in correlation["b1"]["ranking"]], report))
         else:
             raise ValueError(f"Unknown config {config}")
@@ -195,7 +208,9 @@ def rescore(rows: list[dict], root: Path = ROOT) -> list[dict]:
         draft = _first_draft(log, "b2" if r["config"] == "B2" else "synthesizer")
         out.append({**r, "citation_validity": citation_validity(draft, correlation["evidence"]) if draft else None,
                     **report_quality(draft, report, correlation),
-                    "fault_type_match": fault_type_match(report, FAULT_TYPES.get(r["case"]))})
+                    "fault_type_match": fault_type_match(
+                        v2_root_report(report, r["v3_decision"]["final_root"]) if r.get("v3_decision") else report,
+                        FAULT_TYPES.get(r["case"]))})
     return out
 
 
@@ -278,13 +293,14 @@ def summarize(rows: list[dict], manual_scores: dict) -> dict:
     by_difficulty = [{"config": c, "difficulty": d, **_aggregate(g, manual_scores)}
                      for (c, d), g in sorted(groups.items(), key=lambda kv: (kv[0][1], order.get(kv[0][0], 9)))]
     cases = {r["case"] for r in rows}
-    dev, test, test2 = (len({r["case"] for r in rows if r["split"] == split}) for split in ("dev", "test", "test2"))
+    dev, test, test2, test3 = (len({r["case"] for r in rows if r["split"] == split})
+                               for split in ("dev", "test", "test2", "test3"))
     most = max((r.get("run", 1) for r in rows), default=1)
     repeat = ("mỗi ca chạy 1 lần" if most == 1 else
               f"cấu hình có LLM chạy tới {most} lần trên cùng snapshot, AC@k ghi trung bình ± độ lệch chuẩn giữa các lần chạy; "
               "B0/B1 tất định nên chạy 1 lần")
     return {"by_config_split": by_split, "by_config_difficulty": by_difficulty, "stale": stale,
-            "note": f"{len(cases)} ca có kết quả hiện hành ({dev} dev, {test} test, {test2} test bổ sung; danh mục có {len(CASES)} ca), "
+            "note": f"{len(cases)} ca có kết quả hiện hành ({dev} dev, {test} test, {test2} test bổ sung, {test3} test3; danh mục có {len(CASES)} ca), "
                     f"{repeat}; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê."}
 
 
@@ -357,7 +373,7 @@ def merge_rows(old: list[dict], new: list[dict], *, ran: set[str], skipped: set[
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--split", choices=("dev", "test", "test2", "all"), default="all")
+    parser.add_argument("--split", choices=("dev", "test", "test2", "test3", "all"), default="all")
     # Default = every config: B0, B1, B2 and Full-Routed (the method).
     parser.add_argument("--configs", default=",".join(CONFIGS))
     parser.add_argument("--runs", type=int, default=1, choices=range(1, 6), metavar="1-5",

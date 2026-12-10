@@ -12,7 +12,7 @@ class Case(NamedTuple):
     on_variant: str
     root_service: str
     mechanism: str
-    split: Literal["dev", "test", "test2"]  # test2: supplementary test cases, added on 2026-12-10
+    split: Literal["dev", "test", "test2", "test3"]  # test2: supplementary test cases, added on 2026-12-10
     difficulty: Literal["easy", "medium", "hard"]
     description: str  # neutral symptom report given to the incident; no flag or root service names
 
@@ -58,6 +58,20 @@ CASES: dict[str, Case] = {
     "cartCpuThrottle": Case("cartCpuThrottle", "limits.cpu=3m", "cart",
                             "cart CPU limit far below its demand; CPU throttling raises cart latency",
                             "test2", "hard", "Thêm hàng vào giỏ và xem giỏ hàng chậm bất thường."),
+    # test3: new cases for Full-Routed-v3, fixed with their validity checks before capture (10/12/2026, tag
+    # experiment-c-freeze). None of them was seen while v3 was designed.
+    "failedReadinessProbe": Case("failedReadinessProbe", "on", "cart",
+                                 "cart readiness probe fails; Kubernetes takes cart out of its Service and callers cannot reach it",
+                                 "test3", "medium", "Người dùng báo không thêm được hàng vào giỏ, trang giỏ hàng lỗi."),
+    "adManualGc": Case("adManualGc", "on", "ad",
+                       "ad triggers full manual garbage collections; GetAds pauses and its latency rises",
+                       "test3", "hard", "Trang sản phẩm thỉnh thoảng tải chậm, phần quảng cáo hiện ra muộn."),
+    "recommendationScaleZero": Case("recommendationScaleZero", "replicas=0", "recommendation",
+                                    "the recommendation deployment is scaled to zero replicas; callers cannot reach it",
+                                    "test3", "medium", "Trang sản phẩm thiếu phần gợi ý, đôi khi báo lỗi."),
+    "productCatalogCpuThrottle": Case("productCatalogCpuThrottle", "limits.cpu=1m", "product-catalog",
+                                      "product-catalog CPU limit far below its demand; CPU throttling raises its latency",
+                                      "test3", "hard", "Duyệt danh mục và mở trang sản phẩm rất chậm."),
 }
 
 # Fault-type category of each case (eval-only, like the root service), for the automatic "đúng loại lỗi" check
@@ -67,4 +81,6 @@ FAULT_TYPES: dict[str, str] = {
     "productCatalogFailure": "error_return", "paymentUnreachable": "connection", "emailMemoryLeak": "memory",
     "recommendationCacheFailure": "memory", "productCatalogLockContention": "latency", "adScaleZero": "unavailable",
     "recommendationOOM": "memory", "cartCpuThrottle": "cpu",
+    "failedReadinessProbe": "unavailable", "adManualGc": "latency", "recommendationScaleZero": "unavailable",
+    "productCatalogCpuThrottle": "cpu",
 }
