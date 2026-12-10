@@ -157,6 +157,8 @@ Lời gọi lưu ở `datasets/runs/<ca>/Full-Routed-*.json`.
 
 **Thu tập test (09/12/2026):** hợp lệ `paymentUnreachable`, `cartFailure`; bị loại `adFailure` (2 span lỗi ở `ad` < `MIN_FAULT_ERRORS` = 3) và `productCatalogFailure` (0 span lỗi, cả lần thu lại sau khi restart product-catalog). Ngưỡng giữ nguyên.
 
+**Full-Routed-v2 (10/12/2026, tag `experiment-b-freeze`):** cùng phiên Full-Routed, thêm luật tất định ở `eval/anchor.py`: service gốc cuối = hạng 1 của B1, trừ khi hạng 1 của B1 không có kết quả *supports* nào và service của agent là giả thuyết đã xác nhận (hoặc hạng 1 của B1 bị *refutes*); service agent bị bác giữ hạng 2. Không thêm lượt LLM hay token (`python -B -m eval.run --derive-v2` tính lại từ báo cáo đã lưu). v2 được thiết kế sau khi xem paymentUnreachable, nên trên 4 ca cũ (`V2_DEV_CASES`) kết quả v2 nằm ở tập `v2-dev`, không phải kết quả test. Chỉ các ca thu sau tag này mới là test của v2.
+
 **Giới hạn (ghi vào luận văn):** không chạy thực nghiệm cắt bớt thành phần (thứ tự cố định thay router, bỏ manh mối đồ thị, bỏ validator) vì quota LLM có hạn, nên chưa tách riêng được đóng góp của router, đồ thị và validator. Cột *Removed* cho biết validator đã gỡ bao nhiêu phát biểu không có căn cứ khỏi bản nháp của Full-Routed.
 
 
@@ -166,3 +168,9 @@ Lời gọi lưu ở `datasets/runs/<ca>/Full-Routed-*.json`.
 - `datasets/snapshots/`, `datasets/runs/` và `datasets/labels/` không commit. Nhãn ở đó chỉ dùng để chấm điểm.
 - Snapshot đã che tên cờ (`[REDACTED_LABEL]`) và các khóa `feature_flag.*`. Lớp gửi LLM che thêm lần nữa.
 - Kết luận chỉ mang tính chỉ báo: 6 ca, không kiểm định thống kê. `--runs` chỉ đo độ dao động của LLM trên cùng snapshot, không thay cho việc có thêm ca.
+
+**Thu và chạy test2 (10/12/2026):** cụm bật 21:25Z ngày 9/12, tắt 01:27Z. Đo thử nhanh ca hạ tầng bị bỏ vì khoảng B của phép đo thử rơi vào lúc cụm vừa khởi động; thay vào đó cả 5 ca được thu và tiêu chí đã commit (707f277) quyết định. Hợp lệ: productCatalogLockContention, emailMemoryLeak, adScaleZero, cartCpuThrottle. Loại: recommendationOOM (giới hạn 30Mi không gây OOMKill; 11 sự kiện k8s đều Normal; span 3 so với 22, trên ngưỡng 10%). recommendationCacheFailure đã bị bỏ từ lúc đo thử trước đó. Lần chạy eval đầu tiên quên đặt `CLOUDRCA_ENV_FILE` nên B2/Full-Routed không gọi LLM nào (0 token, 0 lượt); không có đầu ra mô hình nào được xem, nên chạy lại một lần với profile `single_groq`. Đây là lần chạy duy nhất có LLM trên test2.
+
+**Chấm tay mù (10/12/2026):** `python -B -m eval.blind export` tạo `docs/cham-tay/phieu-cham-mu.md` (16 báo cáo B2/Full-Routed của 8 ca, mã R01–R16 xếp ngẫu nhiên, chỉ giữ các trường cả hai cấu hình đều có; các dòng khoảng trống do pipeline sinh ra được ẩn) và `docs/cham-tay/diem.csv`. Khoá mã → (ca, cấu hình) nằm ở `.local/blind-key.json`, ngoài Git; chỉ mở sau khi chấm xong. Chấm xong chạy `python -B -m eval.blind import` rồi `python -B -m eval.run --summarize-only`. Che mù không hoàn hảo: văn bản do chính model viết đôi khi nhắc thuật ngữ của B1 (ví dụ `E_own`), nên có thể đoán được báo cáo của tác tử. Điểm cũ của 2 ca dev (khoá `Full`, chấm không mù) bị thay bằng điểm mù khi import.
+
+**Ablation validator (10/12/2026):** `python -B -m eval.ablation` so bản nháp đầu của synthesizer với báo cáo cuối của Full-Routed đã lưu (8 ca), ghi `datasets/results/ablation.md`/`.json`; không gọi LLM.
