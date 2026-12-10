@@ -66,7 +66,7 @@ Prompt được viết bằng tiếng Anh trong mã nguồn (`backend/agents.py`
 
 **Giả thuyết.** Mỗi giả thuyết là một phát biểu kiểm chứng được về lỗi của chính một service trong W; không ghép với phát biểu về service khác hay ảnh hưởng phía dưới.
 
-**Kết luận của tác tử kiểm.** *supports* khi quan sát cho thấy chính service trong giả thuyết hỏng trong W (span lỗi hoặc log lỗi, hoặc độ trễ, CPU, bộ nhớ cao hơn baseline), kể cả khi không thấy ảnh hưởng phía dưới. *refutes* chỉ khi quan sát có loại dữ liệu kiểm được cơ chế của giả thuyết và dữ liệu đó bình thường trong W (span trace không thể hiện bão hoà CPU hay bộ nhớ, nên không bao giờ bác bỏ giả thuyết tài nguyên). Các trường hợp khác là *inconclusive*.
+**Kết luận của agent kiểm.** *supports* khi quan sát cho thấy chính service trong giả thuyết hỏng trong W (span lỗi hoặc log lỗi, hoặc độ trễ, CPU, bộ nhớ cao hơn baseline), kể cả khi không thấy ảnh hưởng phía dưới. *refutes* chỉ khi quan sát có loại dữ liệu kiểm được cơ chế của giả thuyết và dữ liệu đó bình thường trong W (span trace không thể hiện bão hoà CPU hay bộ nhớ, nên không bao giờ bác bỏ giả thuyết tài nguyên). Các trường hợp khác là *inconclusive*.
 
 **Bổ sung của v3.** `anomaly_candidates` liệt kê các service có tín hiệu B1 bỏ sót (im lặng trong W, sự kiện Warning, bộ nhớ hoặc CPU cao hơn baseline, độ trễ tự thân cao hơn baseline): là manh mối, không phải bằng chứng. Khi lỗi nói một lời gọi không kết nối hoặc không phân giải được, xét cả khả năng lỗi cấu hình của chính bên gọi, không chỉ bên bị gọi.
 

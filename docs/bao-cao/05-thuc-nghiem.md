@@ -64,9 +64,9 @@ Tập test2 được thêm *sau* lần chạy test đầu, vì 2/4 ca test bị 
 | B0 | Đếm span lỗi | không |
 | B1 | Heuristic đồ thị (mục 3.5.2) | không |
 | B2 | LLM một lượt trên bản tóm tắt (mục 3.5.3) | 1 lượt |
-| Full-Routed | Tác tử có router (mục 3.6) | ≤ 12 lượt |
+| Full-Routed | Agent có router (mục 3.6) | ≤ 12 lượt |
 | Full-Routed-v2 | Luật neo B1 trên báo cáo đã lưu của Full-Routed (mục 3.8.1) | 0 lượt thêm |
-| Full-Routed-v3 | Tác tử với nghi phạm bất thường (mục 3.8.2) | ≤ 12 lượt |
+| Full-Routed-v3 | Agent với nghi phạm bất thường (mục 3.8.2) | ≤ 12 lượt |
 
 : Bảng 5.2: Các cấu hình so sánh
 
@@ -76,7 +76,7 @@ Do giới hạn quota, v1/v2 không được chạy trên test3 (chúng đã thu
 
 ### 5.1.5. Chỉ số
 
-- **Định vị:** AC@1, AC@3, Avg@5 theo RCAEval (mục 2.6). Với tác tử còn có *AC@1 self*: chỉ tính các ca tác tử tự kết luận, không dựa vào Fallback B1.
+- **Định vị:** AC@1, AC@3, Avg@5 theo RCAEval (mục 2.6). Với agent còn có *AC@1 self*: chỉ tính các ca agent tự kết luận, không dựa vào Fallback B1.
 - **Bằng chứng:**
   - *Citation*: tỉ lệ evidence ID trong báo cáo cuối tồn tại và nằm trong W/B;
   - *tỉ lệ phát biểu bị gỡ*: phần phát biểu của bản nháp bị validator gỡ;
@@ -110,7 +110,7 @@ Sau vòng 2, cấu hình được đóng băng bằng tag `experiment-a-freeze`.
 : Bảng 5.4: Kết quả trên tập dev (2 ca, cấu hình cuối)
 
 - **paymentFailure:** Full-Routed kết luận *payment, lỗi xác thực token gián đoạn* (độ tin cậy thấp) sau 11 lượt LLM. B2 đoán *kafka* và xếp payment hạng 3.
-- **adHighCpu:** tác tử trace chấm *inconclusive* (trace không thể hiện CPU), tác tử logs/context chấm *supports* dựa trên metric CPU, và router dừng vì giả thuyết đã xác nhận. Kết luận là *ad, bão hoà CPU làm tăng thời gian xử lý*. B2 lại đoán *kafka*.
+- **adHighCpu:** Trace agent chấm *inconclusive* (trace không thể hiện CPU), Logs/Context agent chấm *supports* dựa trên metric CPU, và router dừng vì giả thuyết đã xác nhận. Kết luận là *ad, bão hoà CPU làm tăng thời gian xử lý*. B2 lại đoán *kafka*.
 
 ## 5.3. Kết quả trên tập test
 
@@ -151,7 +151,7 @@ Sau vòng 2, cấu hình được đóng băng bằng tag `experiment-a-freeze`.
 - **productCatalogLockContention.** Độ trễ của product-catalog tăng hơn 1.800 lần nhưng không có span lỗi; lỗi lộ ra ở frontend-proxy dưới dạng mã 504. B1 và Full-Routed chọn frontend-proxy. B2 chọn product-catalog với cơ chế *khoá ACCESS EXCLUSIVE trên bảng sản phẩm*, khớp đúng lỗi được gây.
 - **adScaleZero.** ad biến mất (0 bản sao); lỗi chỉ hiện ở frontend. B1 và Full-Routed chọn frontend; B2 chọn frontend nhưng xếp ad hạng 3.
 - **cartCpuThrottle.** Mọi cấu hình trừ B0 chọn cart, nhưng không cấu hình nào nhận ra cơ chế bóp CPU.
-- **Full-Routed-v2.** Ở cả 4 ca, service tác tử kết luận trùng hạng 1 của B1, nên luật v2 không đổi kết quả nào.
+- **Full-Routed-v2.** Ở cả 4 ca, service agent kết luận trùng hạng 1 của B1, nên luật v2 không đổi kết quả nào.
 
 ## 5.5. Gộp tập test và test2
 
@@ -174,11 +174,11 @@ Full-Routed tốn khoảng 3,3 lần token và khoảng 4–5 lần thời gian 
 
 Ở paymentUnreachable, checkout được cấu hình sai địa chỉ payment nên mọi lời gọi tới payment thất bại *ngay tại checkout*. Trong dữ liệu, span lỗi nằm ở checkout, không có span con nào của payment (yêu cầu không bao giờ tới payment), và thông điệp lỗi nói "không kết nối được payment".
 
-B1 dựa vào *cấu trúc*: lỗi tự sinh ở checkout, không có con lỗi, nên checkout đứng đầu. Cả hai cấu hình LLM lại dựa vào *ngữ nghĩa thông điệp* và quy lỗi cho payment. Full-Routed thậm chí đã có giả thuyết checkout được tác tử trace *supports*, nhưng synthesizer vẫn kết luận payment. Đây là một lỗi suy luận có hệ thống của LLM ("không gọi được X" bị hiểu là "X hỏng"), và nó xảy ra vì thiết kế cho phép synthesizer ghi đè thứ hạng của B1 mà không cần bằng chứng mạnh hơn. Luật v2 ra đời từ ca này.
+B1 dựa vào *cấu trúc*: lỗi tự sinh ở checkout, không có con lỗi, nên checkout đứng đầu. Cả hai cấu hình LLM lại dựa vào *ngữ nghĩa thông điệp* và quy lỗi cho payment. Full-Routed thậm chí đã có giả thuyết checkout được Trace agent *supports*, nhưng synthesizer vẫn kết luận payment. Đây là một lỗi suy luận có hệ thống của LLM ("không gọi được X" bị hiểu là "X hỏng"), và nó xảy ra vì thiết kế cho phép synthesizer ghi đè thứ hạng của B1 mà không cần bằng chứng mạnh hơn. Luật v2 ra đời từ ca này.
 
-### 5.6.2. Tác tử bị neo vào B1
+### 5.6.2. Agent bị neo vào B1
 
-Trên test2, vấn đề ngược lại: B1 sai ở 3/4 ca vì service gốc không tự sinh span lỗi (crash, biến mất, khoá cơ sở dữ liệu), và tác tử đồng ý với B1 ở cả 4 ca. Nguyên nhân là coordinator đặt giả thuyết từ Top-5 của B1. Khi đáp án không nằm trong Top-5 (emailMemoryLeak, adScaleZero), tác tử không bao giờ kiểm service gốc. B2 không bị neo như vậy: nó đọc thẳng bản tóm tắt và nhận ra email, product-catalog nhờ thông điệp log và độ trễ.
+Trên test2, vấn đề ngược lại: B1 sai ở 3/4 ca vì service gốc không tự sinh span lỗi (crash, biến mất, khoá cơ sở dữ liệu), và agent đồng ý với B1 ở cả 4 ca. Nguyên nhân là coordinator đặt giả thuyết từ Top-5 của B1. Khi đáp án không nằm trong Top-5 (emailMemoryLeak, adScaleZero), agent không bao giờ kiểm service gốc. B2 không bị neo như vậy: nó đọc thẳng bản tóm tắt và nhận ra email, product-catalog nhờ thông điệp log và độ trễ.
 
 Hai nhóm lỗi cho hai bức tranh ngược nhau (Hình 5.1):
 
@@ -278,7 +278,7 @@ Hạn chế: chỉ có một người chấm (chính tác giả), nên không đ
 
 - *Quy mô rất nhỏ:* 9 ca kiểm thử hợp lệ trên một hệ thống; chênh một ca làm AC@1 đổi 0,25–0,5. Không có kiểm định thống kê.
 - *Một hệ thống đích, một mô hình LLM:* chưa biết kết quả có giữ khi đổi hệ thống hay mô hình.
-- *LLM có thể đã biết kiến trúc OpenTelemetry Demo* từ dữ liệu huấn luyện; nó không biết ca nào bị gây lỗi gì, và B2 dùng cùng mô hình nên phép so sánh B2–tác tử vẫn công bằng.
+- *LLM có thể đã biết kiến trúc OpenTelemetry Demo* từ dữ liệu huấn luyện; nó không biết ca nào bị gây lỗi gì, và B2 dùng cùng mô hình nên phép so sánh B2–agent vẫn công bằng.
 - *Loại lỗi hẹp:* chưa có lỗi mạng, node chết, sự cố nhiều nguyên nhân.
 
 **Tính hợp lệ của cấu trúc đo.**
@@ -289,4 +289,4 @@ Hạn chế: chỉ có một người chấm (chính tác giả), nên không đ
 
 ## 5.12. Tóm tắt chương
 
-Trên các tập kiểm thử đầu, không phương pháp nào thắng ở mọi loại lỗi: B1 mạnh với lỗi trả về và kết nối, LLM một lượt mạnh với lỗi tài nguyên và service biến mất, còn tác tử Full-Routed bị neo vào B1 nên kém cả hai. Validator là thành phần đáng tin cậy nhất: nó gỡ gần một nửa số phát biểu không có căn cứ. Full-Routed-v3 được thiết kế để vượt qua điểm mù chung của B1 và Full-Routed, và được đánh giá trên tập test3 thu sau khi đóng băng.
+Trên các tập kiểm thử đầu, không phương pháp nào thắng ở mọi loại lỗi: B1 mạnh với lỗi trả về và kết nối, LLM một lượt mạnh với lỗi tài nguyên và service biến mất, còn agent Full-Routed bị neo vào B1 nên kém cả hai. Validator là thành phần đáng tin cậy nhất: nó gỡ gần một nửa số phát biểu không có căn cứ. Full-Routed-v3 được thiết kế để vượt qua điểm mù chung của B1 và Full-Routed, và được đánh giá trên tập test3 thu sau khi đóng băng.

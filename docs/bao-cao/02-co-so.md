@@ -54,11 +54,11 @@ Hạn chế chung của nhóm phương pháp này đối với người vận h�
 
 Heuristic B1 của khoá luận **không phải** một phương pháp mới. Nó tổng hợp các tín hiệu đã được dùng trong các công trình trên: tỉ lệ lỗi tự sinh, độ trễ tự thân, mẫu log lỗi mới, sự kiện Kubernetes, mức tăng tài nguyên, và một hệ số giảm điểm cho service có vẻ chỉ chịu lỗi lan. Các tín hiệu được gộp thành một công thức tất định, có giải thích từng thành phần.
 
-## 2.5. LLM và tác tử LLM cho vận hành
+## 2.5. LLM và agent LLM cho vận hành
 
-**Mô hình ngôn ngữ lớn** (LLM) là mạng nơ-ron Transformer được huấn luyện trên lượng văn bản rất lớn, có khả năng hiểu và sinh ngôn ngữ, bao gồm đọc log, mã nguồn và mô tả kỹ thuật. Khi được cấp **công cụ** (tool), tức các hàm mà mô hình có thể yêu cầu gọi rồi nhận kết quả, LLM trở thành một **tác tử** (agent): nó lặp lại chu trình suy nghĩ, chọn công cụ, quan sát kết quả, như trong khuôn mẫu ReAct [11].
+**Mô hình ngôn ngữ lớn** (LLM) là mạng nơ-ron Transformer được huấn luyện trên lượng văn bản rất lớn, có khả năng hiểu và sinh ngôn ngữ, bao gồm đọc log, mã nguồn và mô tả kỹ thuật. Khi được cấp **công cụ** (tool), tức các hàm mà mô hình có thể yêu cầu gọi rồi nhận kết quả, LLM trở thành một **agent** (agent): nó lặp lại chu trình suy nghĩ, chọn công cụ, quan sát kết quả, như trong khuôn mẫu ReAct [11].
 
-Trong vận hành hệ thống (AIOps), RCACopilot [12] của Microsoft dùng LLM để thu thập thông tin sự cố theo quy trình định sẵn và dự đoán loại nguyên nhân gốc. RCAgent [13] là một tác tử dùng công cụ để chẩn đoán sự cố trên nền tảng đám mây. Các hệ này cho thấy LLM có thể đọc telemetry và viết lời giải thích hữu ích.
+Trong vận hành hệ thống (AIOps), RCACopilot [12] của Microsoft dùng LLM để thu thập thông tin sự cố theo quy trình định sẵn và dự đoán loại nguyên nhân gốc. RCAgent [13] là một agent dùng công cụ để chẩn đoán sự cố trên nền tảng đám mây. Các hệ này cho thấy LLM có thể đọc telemetry và viết lời giải thích hữu ích.
 
 Rủi ro chính khi dùng LLM cho RCA:
 
@@ -66,9 +66,9 @@ Rủi ro chính khi dùng LLM cho RCA:
 - **Nhầm tương quan với nhân quả:** hai service cùng lỗi không có nghĩa service này gây lỗi cho service kia.
 - **Thiên lệch ngữ nghĩa:** đọc thông điệp "không gọi được X" thành "X hỏng".
 - **Chi phí và độ trễ:** telemetry của một sự cố có thể lên tới hàng chục nghìn span và log; đưa toàn bộ vào ngữ cảnh mô hình là không khả thi.
-- **An toàn:** một tác tử có công cụ ghi (khởi động lại pod, sửa cấu hình) trên hệ thống thật có thể gây thêm sự cố.
+- **An toàn:** một agent có công cụ ghi (khởi động lại pod, sửa cấu hình) trên hệ thống thật có thể gây thêm sự cố.
 
-Khoá luận giải quyết các rủi ro này bằng ba ràng buộc: tác tử chỉ có công cụ đọc trên một snapshot đóng băng; mọi phát biểu phải trích evidence ID; và một validator tất định đứng giữa tác tử và báo cáo cuối.
+Khoá luận giải quyết các rủi ro này bằng ba ràng buộc: agent chỉ có công cụ đọc trên một snapshot đóng băng; mọi phát biểu phải trích evidence ID; và một validator tất định đứng giữa agent và báo cáo cuối.
 
 ## 2.6. Bộ dữ liệu và chỉ số đánh giá RCA
 
@@ -79,9 +79,9 @@ Khoá luận giải quyết các rủi ro này bằng ba ràng buộc: tác tử
 
 Khoá luận dùng đúng các chỉ số này.
 
-**OpenRCA** [15] là bộ đánh giá dành cho LLM, gồm các truy vấn RCA trên telemetry thật của các hệ thống doanh nghiệp. Kết quả của OpenRCA cho thấy các LLM mạnh nhất, kể cả khi dùng tác tử chuyên biệt, mới giải đúng một phần nhỏ các truy vấn. Điều đó cho thấy RCA bằng LLM vẫn là bài toán khó.
+**OpenRCA** [15] là bộ đánh giá dành cho LLM, gồm các truy vấn RCA trên telemetry thật của các hệ thống doanh nghiệp. Kết quả của OpenRCA cho thấy các LLM mạnh nhất, kể cả khi dùng agent chuyên biệt, mới giải đúng một phần nhỏ các truy vấn. Điều đó cho thấy RCA bằng LLM vẫn là bài toán khó.
 
-Khoá luận không dùng trực tiếp hai bộ dữ liệu trên. Lý do: đề tài nhắm vào một hệ thống chạy thật trên Kubernetes, nơi tác tử truy vấn telemetry sống và cần đánh giá cả phần triển khai, quyền hạn và luồng dữ liệu đầu–cuối. Việc chạy hệ thống trên RCAEval/OpenRCA là hướng phát triển (Chương 6).
+Khoá luận không dùng trực tiếp hai bộ dữ liệu trên. Lý do: đề tài nhắm vào một hệ thống chạy thật trên Kubernetes, nơi agent truy vấn telemetry sống và cần đánh giá cả phần triển khai, quyền hạn và luồng dữ liệu đầu–cuối. Việc chạy hệ thống trên RCAEval/OpenRCA là hướng phát triển (Chương 6).
 
 ## 2.7. Kiểm chứng bằng chứng
 

@@ -2,18 +2,18 @@
 
 ## 6.1. Kết quả đạt được
 
-Khoá luận đã xây dựng và đánh giá CloudRCA-Agent, một hệ thống phân tích nguyên nhân gốc sự cố microservice kết hợp heuristic đồ thị và tác tử LLM, chạy trên Kubernetes thật. Các kết quả chính:
+Khoá luận đã xây dựng và đánh giá CloudRCA-Agent, một hệ thống phân tích nguyên nhân gốc sự cố microservice kết hợp heuristic đồ thị và agent LLM, chạy trên Kubernetes thật. Các kết quả chính:
 
-1. **Một hệ thống hoàn chỉnh, chạy được trên GKE:** thu và đóng băng telemetry từ bốn nguồn, xếp hạng tất định, tác tử LLM chỉ đọc, validator bằng chứng, API, worker, web và cơ sở dữ liệu. Ứng dụng được cài bằng Helm, quyền Kubernetes chỉ đọc đã kiểm 17/17, NetworkPolicy chặn mặc định, container không chạy root, bí mật ngoài Git, và dữ liệu còn nguyên qua việc tắt và bật lại cụm.
-2. **Ràng buộc bằng chứng hoạt động.** Mọi phát biểu trong báo cáo cuối có evidence ID hợp lệ (Citation 1,00). Validator tất định gỡ trung bình 46% phát biểu trong bản nháp của tác tử, và mọi bản nháp đều có phát biểu bị gỡ. Đây là đóng góp đáng tin cậy nhất của đề tài: nó cho thấy cần một lớp kiểm chứng không dùng LLM đứng giữa LLM và người đọc.
+1. **Một hệ thống hoàn chỉnh, chạy được trên GKE:** thu và đóng băng telemetry từ bốn nguồn, xếp hạng tất định, agent LLM chỉ đọc, validator bằng chứng, API, worker, web và cơ sở dữ liệu. Ứng dụng được cài bằng Helm, quyền Kubernetes chỉ đọc đã kiểm 17/17, NetworkPolicy chặn mặc định, container không chạy root, bí mật ngoài Git, và dữ liệu còn nguyên qua việc tắt và bật lại cụm.
+2. **Ràng buộc bằng chứng hoạt động.** Mọi phát biểu trong báo cáo cuối có evidence ID hợp lệ (Citation 1,00). Validator tất định gỡ trung bình 46% phát biểu trong bản nháp của agent, và mọi bản nháp đều có phát biểu bị gỡ. Đây là đóng góp đáng tin cậy nhất của đề tài: nó cho thấy cần một lớp kiểm chứng không dùng LLM đứng giữa LLM và người đọc.
 3. **Một quy trình đánh giá trung thực:**
    - tiêu chí hợp lệ chốt trước khi thu;
    - cấu hình đóng băng bằng tag trước mỗi tập kiểm thử, mỗi tập chạy một lần;
    - 5/16 ca bị loại theo tiêu chí mà không nới ngưỡng;
    - mọi kết quả, kể cả kết quả thua, được báo cáo.
-4. **Một phát hiện có giá trị thực tiễn:** ưu thế của heuristic đồ thị và của LLM đảo chiều theo loại lỗi. Heuristic đúng với lỗi lộ thành span lỗi tự sinh nhưng mù với service im lặng và lỗi tài nguyên; LLM đọc thẳng telemetry thì ngược lại. Một tác tử chỉ kiểm giả thuyết của heuristic sẽ thừa hưởng điểm mù của heuristic.
+4. **Một phát hiện có giá trị thực tiễn:** ưu thế của heuristic đồ thị và của LLM đảo chiều theo loại lỗi. Heuristic đúng với lỗi lộ thành span lỗi tự sinh nhưng mù với service im lặng và lỗi tài nguyên; LLM đọc thẳng telemetry thì ngược lại. Một agent chỉ kiểm giả thuyết của heuristic sẽ thừa hưởng điểm mù của heuristic.
 
-Về câu hỏi nghiên cứu: B1 tốt hơn B0 (RQ1, có, nhưng chỉ với một nhóm lỗi); Full-Routed chưa tốt hơn LLM một lượt về định vị (RQ2, không, trên 6 ca test và test2); báo cáo của tác tử bám bằng chứng khi có validator (RQ3, có). [Bổ sung kết luận về v3 trên test3: chờ kết quả 11/12.]
+Về câu hỏi nghiên cứu: B1 tốt hơn B0 (RQ1, có, nhưng chỉ với một nhóm lỗi); Full-Routed chưa tốt hơn LLM một lượt về định vị (RQ2, không, trên 6 ca test và test2); báo cáo của agent bám bằng chứng khi có validator (RQ3, có). [Bổ sung kết luận về v3 trên test3: chờ kết quả 11/12.]
 
 ## 6.2. Hạn chế
 
@@ -26,7 +26,7 @@ Về câu hỏi nghiên cứu: B1 tốt hơn B0 (RQ1, có, nhưng chỉ với m�
 
 ## 6.3. Hướng phát triển
 
-1. **Đánh giá trên bộ dữ liệu công khai.** Viết bộ chuyển đổi từ định dạng của RCAEval sang snapshot của CloudRCA để chạy B1, B2 và tác tử trên hàng trăm ca, có kiểm định thống kê.
+1. **Đánh giá trên bộ dữ liệu công khai.** Viết bộ chuyển đổi từ định dạng của RCAEval sang snapshot của CloudRCA để chạy B1, B2 và agent trên hàng trăm ca, có kiểm định thống kê.
 2. **Chạy lặp và nhiều mô hình.** Mỗi cấu hình chạy 3–5 lần, báo cáo trung bình và độ lệch; so sánh với các mô hình khác (mô hình mở chạy cục bộ và mô hình thương mại).
 3. **Đưa tín hiệu "service im lặng" vào B1.** Kết quả cho thấy đây là điểm mù lớn nhất của heuristic; bổ sung một thành phần về sự vắng mặt của span có thể nâng B1 mà không tốn token.
 4. **Đồng bộ lời giải thích với thứ hạng.** Cho synthesizer biết thứ hạng cuối và buộc giải thích hạng 1, hoặc tách việc xếp hạng khỏi việc viết lời giải thích.
@@ -36,4 +36,4 @@ Về câu hỏi nghiên cứu: B1 tốt hơn B0 (RQ1, có, nhưng chỉ với m�
 
 ## 6.4. Lời kết
 
-Đề tài cho thấy có thể đưa LLM vào phân tích sự cố mà vẫn giữ kỷ luật bằng chứng: tác tử chỉ đọc dữ liệu đã đóng băng, được dẫn đường bởi đồ thị gọi, và mọi phát biểu phải qua một validator tất định. Tuy nhiên, giả thuyết ban đầu rằng tác tử LLM *định vị* nguyên nhân gốc tốt hơn các cách đơn giản chưa được dữ liệu ủng hộ. Giá trị của tác tử nằm ở chỗ khác: báo cáo có cấu trúc, có thể kiểm chứng từng phát biểu, và an toàn khi chạy trên hệ thống thật. Kết quả âm tính được giữ nguyên và phân tích, vì nó chỉ ra một bài học thiết kế: một tác tử chỉ được phép nhìn qua lăng kính của heuristic sẽ không thể nhìn thấy những gì heuristic bỏ sót.
+Đề tài cho thấy có thể đưa LLM vào phân tích sự cố mà vẫn giữ kỷ luật bằng chứng: agent chỉ đọc dữ liệu đã đóng băng, được dẫn đường bởi đồ thị gọi, và mọi phát biểu phải qua một validator tất định. Tuy nhiên, giả thuyết ban đầu rằng agent LLM *định vị* nguyên nhân gốc tốt hơn các cách đơn giản chưa được dữ liệu ủng hộ. Giá trị của agent nằm ở chỗ khác: báo cáo có cấu trúc, có thể kiểm chứng từng phát biểu, và an toàn khi chạy trên hệ thống thật. Kết quả âm tính được giữ nguyên và phân tích, vì nó chỉ ra một bài học thiết kế: một agent chỉ được phép nhìn qua lăng kính của heuristic sẽ không thể nhìn thấy những gì heuristic bỏ sót.

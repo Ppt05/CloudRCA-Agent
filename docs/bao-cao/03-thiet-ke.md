@@ -8,14 +8,14 @@ Từ các mục tiêu ở Chương 1, hệ thống cần thoả các yêu cầu 
 
 - Thu telemetry của một khoảng thời gian sự cố từ bốn nguồn (trace, log, metric, sự kiện Kubernetes) và đóng băng thành snapshot.
 - Xếp hạng các service nghi vấn một cách tất định, có giải thích.
-- Điều tra bằng tác tử LLM và viết báo cáo gồm: service gốc, cơ chế, độ tin cậy, chuỗi lan truyền, giả thuyết thay thế, khoảng trống dữ liệu, bước tiếp theo.
+- Điều tra bằng agent LLM và viết báo cáo gồm: service gốc, cơ chế, độ tin cậy, chuỗi lan truyền, giả thuyết thay thế, khoảng trống dữ liệu, bước tiếp theo.
 - Kiểm chứng mọi phát biểu của báo cáo với dữ liệu trong snapshot.
 - Lưu sự cố, báo cáo và bằng chứng; hiển thị trên giao diện web có đăng nhập.
 - Có bộ đánh giá tự động so sánh các cấu hình trên các ca có đáp án.
 
 **Yêu cầu phi chức năng.**
 
-- **An toàn:** tác tử không có shell, không có quyền ghi trên cụm, không đọc Secret.
+- **An toàn:** agent không có shell, không có quyền ghi trên cụm, không đọc Secret.
 - **Không rò đáp án:** nhãn đáp án chỉ nằm phía đánh giá; chuỗi trùng tên cờ lỗi bị che trong telemetry.
 - **Tái lập:** cùng snapshot cho cùng đầu vào; mọi lời gọi LLM được ghi lại.
 - **Giới hạn chi phí:** mỗi phiên điều tra có ngân sách lượt gọi LLM, lượt gọi công cụ, kích thước đầu vào và thời gian.
@@ -23,7 +23,7 @@ Từ các mục tiêu ở Chương 1, hệ thống cần thoả các yêu cầu 
 
 ## 3.2. Kiến trúc tổng thể
 
-Hình 3.1 trình bày kiến trúc tổng thể. Hệ thống đích (OpenTelemetry Demo) ghi telemetry vào ba kho Jaeger, OpenSearch, Prometheus; Kubernetes giữ sự kiện. Bộ thu đọc các kho này (chỉ đọc) trong hai cửa sổ thời gian, chuẩn hoá và đóng băng thành snapshot. Phần phân tích tất định dựng đồ thị gọi, tính B0, B1, manh mối đồ thị và (ở v3) các ứng viên bất thường. Tác tử LLM nhận bản tổng quan, điều tra qua công cụ chỉ đọc trên snapshot và viết bản nháp báo cáo; validator kiểm bản nháp trước khi lưu.
+Hình 3.1 trình bày kiến trúc tổng thể. Hệ thống đích (OpenTelemetry Demo) ghi telemetry vào ba kho Jaeger, OpenSearch, Prometheus; Kubernetes giữ sự kiện. Bộ thu đọc các kho này (chỉ đọc) trong hai cửa sổ thời gian, chuẩn hoá và đóng băng thành snapshot. Phần phân tích tất định dựng đồ thị gọi, tính B0, B1, manh mối đồ thị và (ở v3) các ứng viên bất thường. Agent LLM nhận bản tổng quan, điều tra qua công cụ chỉ đọc trên snapshot và viết bản nháp báo cáo; validator kiểm bản nháp trước khi lưu.
 
 ![Hình 3.1: Kiến trúc tổng thể của CloudRCA-Agent](hinh/kien-truc.png)
 
@@ -32,7 +32,7 @@ Về mặt mã nguồn, hệ thống gồm các phần:
 | Thư mục | Vai trò |
 |---|---|
 | `shared/` | Lõi tất định dùng chung: thu và chuẩn hoá telemetry (`capture.py`), che dữ liệu nhạy cảm (`redaction.py`), dựng đồ thị (`service_graph.py`), thống kê trace và B0 (`trace_stats.py`), tương quan và self-time (`correlation.py`), B1 (`b1.py`) |
-| `backend/` | API FastAPI (`app.py`), worker (`worker.py`), tác tử (`agents.py`), ứng viên bất thường (`candidates.py`), lớp gọi LLM và ngân sách (`llm.py`), cơ sở dữ liệu (`database.py`) |
+| `backend/` | API FastAPI (`app.py`), worker (`worker.py`), agent (`agents.py`), ứng viên bất thường (`candidates.py`), lớp gọi LLM và ngân sách (`llm.py`), cơ sở dữ liệu (`database.py`) |
 | `frontend/` | Giao diện web Next.js: trang điều tra và trang kết quả thực nghiệm |
 | `eval/` | Định nghĩa ca và đáp án (`cases.py`), chạy đánh giá (`run.py`), chỉ số (`metrics.py`), B2 (`b2.py`), luật v2/v3 (`anchor.py`), loại lỗi (`fault_type.py`), ablation, chấm mù |
 | `scripts/experiment/` | Gây lỗi bằng cờ (`inject.py`) và kubectl (`infra.py`), xuất và kiểm hợp lệ snapshot (`export.py`) |
@@ -66,12 +66,12 @@ Mỗi nguồn được chuẩn hoá về một lược đồ chung (`normalize_j
 
 ### 3.3.3. Che nhãn và dữ liệu nhạy cảm
 
-Hai bước che được áp dụng trước khi dữ liệu đến tác tử:
+Hai bước che được áp dụng trước khi dữ liệu đến agent:
 
 - **Che nhãn** (`scrub_labels`): mọi chuỗi trùng tên cờ lỗi hoặc tên ca thực nghiệm (ví dụ `paymentFailure`) bị thay thế, để LLM không thể đọc ra đáp án từ tên cờ trong log của flagd.
 - **Che dữ liệu nhạy cảm** (`shared/redaction.py`): khoá xác thực, header Bearer/Basic, mật khẩu, token, cookie, thông tin đăng nhập trong URL, email, khoá riêng PEM và địa chỉ IP nội bộ.
 
-Đáp án (service gốc của từng ca) chỉ nằm trong `eval/cases.py`, phía bộ đánh giá; tác tử không có công cụ nào đọc được file này.
+Đáp án (service gốc của từng ca) chỉ nằm trong `eval/cases.py`, phía bộ đánh giá; agent không có công cụ nào đọc được file này.
 
 ### 3.3.4. Evidence ID
 
@@ -93,12 +93,12 @@ Mỗi bản ghi giữ nguồn, service, thời điểm và phạm vi (W, B hoặ
 
 Hàm `build_service_graph` (`shared/service_graph.py`) dựng đồ thị từ quan hệ cha–con giữa các span thuộc hai service khác nhau: nếu span cha thuộc A và span con thuộc B thì có cạnh A → B. Với mỗi cạnh, hệ thống đếm số lời gọi và số lời gọi lỗi trong W và B (`edge_stats`).
 
-Hai manh mối được tính cho tác tử:
+Hai manh mối được tính cho agent:
 
 - **Cạnh tăng lỗi** (`growing_links`): các cạnh có tỉ lệ lỗi trong W cao hơn trong B.
 - **Biên lỗi** (`error_frontier`): các service có lỗi tăng mà không callee nào của nó tăng lỗi, tức là nơi lỗi *có vẻ* bắt đầu.
 
-Các manh mối được đưa cho tác tử và ghi rõ là *gợi ý nơi điều tra*, không phải bằng chứng nhân quả.
+Các manh mối được đưa cho agent và ghi rõ là *gợi ý nơi điều tra*, không phải bằng chứng nhân quả.
 
 ## 3.5. Các cấu hình xếp hạng
 
@@ -148,17 +148,17 @@ Ví dụ này cũng cho thấy điểm mù của B1: khi service gốc *không c
 
 ### 3.5.3. B2: LLM một lượt
 
-B2 (`eval/b2.py`) gọi LLM **một lần** trên một bản tóm tắt telemetry cố định, không có công cụ và không có điểm B1. Bản tóm tắt gồm: tối đa 20 span lỗi (chia đều giữa các service), 20 mẫu log lỗi hoặc mới, danh sách cạnh gọi, trung bình CPU/bộ nhớ trong W và B của từng service, và các sự kiện Kubernetes; mỗi mục kèm evidence ID. LLM trả báo cáo cùng lược đồ JSON với tác tử, cộng danh sách tối đa 5 service xếp hạng. Trích dẫn của B2 cũng được validator kiểm nhưng không có lượt sửa. B2 dùng cùng mô hình với tác tử. Đây là baseline "dùng LLM một cách đơn giản nhất" mà một nhóm vận hành có thể làm.
+B2 (`eval/b2.py`) gọi LLM **một lần** trên một bản tóm tắt telemetry cố định, không có công cụ và không có điểm B1. Bản tóm tắt gồm: tối đa 20 span lỗi (chia đều giữa các service), 20 mẫu log lỗi hoặc mới, danh sách cạnh gọi, trung bình CPU/bộ nhớ trong W và B của từng service, và các sự kiện Kubernetes; mỗi mục kèm evidence ID. LLM trả báo cáo cùng lược đồ JSON với agent, cộng danh sách tối đa 5 service xếp hạng. Trích dẫn của B2 cũng được validator kiểm nhưng không có lượt sửa. B2 dùng cùng mô hình với agent. Đây là baseline "dùng LLM một cách đơn giản nhất" mà một nhóm vận hành có thể làm.
 
-## 3.6. Tác tử Full-Routed
+## 3.6. Agent Full-Routed
 
-Hình 3.3 mô tả luồng điều tra của tác tử Full-Routed (hàm `investigate` trong `backend/agents.py`).
+Hình 3.3 mô tả luồng điều tra của agent Full-Routed (hàm `investigate` trong `backend/agents.py`).
 
-![Hình 3.3: Luồng điều tra của tác tử Full-Routed](hinh/luong-tac-tu.png)
+![Hình 3.3: Luồng điều tra của agent Full-Routed](hinh/luong-tac-tu.png)
 
 ### 3.6.1. Công cụ chỉ đọc
 
-Tác tử có 10 công cụ, tất cả chỉ đọc trên snapshot đóng băng (lớp `SnapshotTools`):
+Agent có 10 công cụ, tất cả chỉ đọc trên snapshot đóng băng (lớp `SnapshotTools`):
 
 | Nhóm | Công cụ | Chức năng |
 |---|---|---|
@@ -173,7 +173,7 @@ Tác tử có 10 công cụ, tất cả chỉ đọc trên snapshot đóng băng
 | | `get_k8s_events` | Xem sự kiện Kubernetes |
 | Chung | `get_evidence` | Đọc một bằng chứng theo evidence ID |
 
-: Bảng 3.5: Các công cụ của tác tử
+: Bảng 3.5: Các công cụ của agent
 
 Đầu ra của mọi công cụ được rút gọn và giới hạn kích thước, và nội dung telemetry được đánh dấu là dữ liệu, không phải chỉ dẫn, để chống tấn công chèn lệnh qua log.
 
@@ -181,7 +181,7 @@ Tác tử có 10 công cụ, tất cả chỉ đọc trên snapshot đóng băng
 
 1. **Coordinator** đọc bản tổng quan (`build_overview`): Top-5 của B1 với từng thành phần, biên lỗi, cạnh tăng lỗi, khoảng trống dữ liệu. Nó đặt tối đa 3 giả thuyết; mỗi giả thuyết là một phát biểu kiểm chứng được về lỗi *của chính một service* trong W.
 2. **Router** chọn bước kế tiếp trong bốn hành động: `trace` hoặc `context` trên một giả thuyết, `replan` (sửa giả thuyết, tối đa 1 lần) hoặc `synthesize` (dừng và tổng hợp). Router được ra tối đa 6 quyết định mỗi phiên. Nó được hướng dẫn ưu tiên service nằm trên biên lỗi hoặc là callee của cạnh tăng lỗi, tìm cả bằng chứng trace lẫn log/metric cho một giả thuyết, và chuyển giả thuyết khi gặp kết quả bác bỏ.
-3. **Tác tử trace** dùng 4 công cụ trace; **tác tử logs/context** dùng 5 công cụ ngữ cảnh. Mỗi tác tử trả về một kết luận (verdict) cho giả thuyết: `supports`, `refutes` hoặc `inconclusive`, kèm evidence ID. Luật quan trọng: tác tử chỉ được `refutes` khi dữ liệu nó có kiểm được đúng cơ chế của giả thuyết. Ví dụ trace không thể hiện CPU, nên tác tử trace không bao giờ được bác bỏ giả thuyết bão hoà CPU.
+3. **Trace agent** dùng 4 công cụ trace; **Logs/Context agent** dùng 5 công cụ ngữ cảnh. Mỗi agent trả về một kết luận (verdict) cho giả thuyết: `supports`, `refutes` hoặc `inconclusive`, kèm evidence ID. Luật quan trọng: agent chỉ được `refutes` khi dữ liệu nó có kiểm được đúng cơ chế của giả thuyết. Ví dụ trace không thể hiện CPU, nên Trace agent không bao giờ được bác bỏ giả thuyết bão hoà CPU.
 4. **Synthesizer** viết báo cáo JSON từ các kết quả kiểm chứng.
 
 ### 3.6.3. Luật dừng sớm
@@ -192,7 +192,7 @@ Một giả thuyết được coi là **đã xác nhận** khi nó có ít nhấ
 
 Mỗi phiên bị giới hạn bởi ngân sách cứng (`backend/llm.py`): 12 lượt gọi LLM, 30 lượt gọi công cụ, 90.000 byte đầu vào và 300 giây. Hết ngân sách thì phiên chuyển thẳng sang tổng hợp với những gì đã có.
 
-Nếu bản nháp của synthesizer bị validator đánh lỗi (ví dụ giả thuyết đã xác nhận nhưng báo cáo không nêu nguyên nhân gốc), synthesizer được sửa **một lần**. Nếu sau khi kiểm vẫn không còn nguyên nhân gốc, báo cáo được đánh *partial* và thứ hạng lấy từ Top-5 của B1. Trường hợp này được đếm riêng là *Fallback B1* để không lẫn thành tích của B1 vào thành tích của tác tử.
+Nếu bản nháp của synthesizer bị validator đánh lỗi (ví dụ giả thuyết đã xác nhận nhưng báo cáo không nêu nguyên nhân gốc), synthesizer được sửa **một lần**. Nếu sau khi kiểm vẫn không còn nguyên nhân gốc, báo cáo được đánh *partial* và thứ hạng lấy từ Top-5 của B1. Trường hợp này được đếm riêng là *Fallback B1* để không lẫn thành tích của B1 vào thành tích của agent.
 
 ### 3.6.5. Lược đồ báo cáo
 
@@ -212,11 +212,11 @@ Validator không dùng LLM, nên không thể bị thuyết phục bởi lời l
 
 ### 3.8.1. Full-Routed-v2: neo vào B1
 
-v2 không gọi thêm LLM; nó áp một luật tất định lên báo cáo đã lưu của Full-Routed (`anchor_to_b1` trong `eval/anchor.py`). Hạng 1 cuối cùng là hạng 1 của B1, *trừ khi* hạng 1 đó không nhận được kết quả `supports` nào, và service tác tử kết luận là giả thuyết đã xác nhận hoặc hạng 1 của B1 bị `refutes`. Luật được thiết kế sau khi thấy synthesizer gạt bỏ đáp án đúng của B1 ở ca paymentUnreachable (mục 5.6), và được đóng băng bằng tag `experiment-b-freeze` trước khi thu tập test2.
+v2 không gọi thêm LLM; nó áp một luật tất định lên báo cáo đã lưu của Full-Routed (`anchor_to_b1` trong `eval/anchor.py`). Hạng 1 cuối cùng là hạng 1 của B1, *trừ khi* hạng 1 đó không nhận được kết quả `supports` nào, và service agent kết luận là giả thuyết đã xác nhận hoặc hạng 1 của B1 bị `refutes`. Luật được thiết kế sau khi thấy synthesizer gạt bỏ đáp án đúng của B1 ở ca paymentUnreachable (mục 5.6), và được đóng băng bằng tag `experiment-b-freeze` trước khi thu tập test2.
 
 ### 3.8.2. Full-Routed-v3: nghi phạm ngoài B1
 
-Kết quả test2 cho thấy vấn đề ngược lại: khi B1 sai, tác tử điều tra đúng những gì B1 gợi ý nên cũng sai. v3 sửa ở gốc: thêm các nghi phạm từ những tín hiệu B1 dùng kém. Hàm `anomaly_candidates` (`backend/candidates.py`) tìm, trong các service có mặt trên đồ thị gọi:
+Kết quả test2 cho thấy vấn đề ngược lại: khi B1 sai, agent điều tra đúng những gì B1 gợi ý nên cũng sai. v3 sửa ở gốc: thêm các nghi phạm từ những tín hiệu B1 dùng kém. Hàm `anomaly_candidates` (`backend/candidates.py`) tìm, trong các service có mặt trên đồ thị gọi:
 
 | Tín hiệu | Điều kiện | Mức |
 |---|---|---|
@@ -242,7 +242,7 @@ v3 được thiết kế sau khi xem test2, nên 8 ca cũ là dữ liệu phát 
 ## 3.9. Ứng dụng web, API và worker
 
 - **API** (FastAPI, `backend/app.py`): đăng nhập (mật khẩu băm, phiên bằng cookie HttpOnly, SameSite=Strict), tạo sự cố (từ snapshot hoặc từ cửa sổ thời gian sống), xem báo cáo và bằng chứng. API từ chối yêu cầu ghi có header Origin lạ và giới hạn số lần đăng nhập sai.
-- **Worker** (`backend/worker.py`): lấy sự cố trong hàng đợi (dùng khoá tư vấn của PostgreSQL để chỉ một worker xử lý), thu dữ liệu sống nếu cần, chạy phân tích, gọi tác tử và lưu báo cáo. Worker là thành phần duy nhất giữ khoá LLM.
+- **Worker** (`backend/worker.py`): lấy sự cố trong hàng đợi (dùng khoá tư vấn của PostgreSQL để chỉ một worker xử lý), thu dữ liệu sống nếu cần, chạy phân tích, gọi agent và lưu báo cáo. Worker là thành phần duy nhất giữ khoá LLM.
 - **Cơ sở dữ liệu** PostgreSQL lưu người dùng, sự cố, báo cáo, bằng chứng (đã che dữ liệu nhạy cảm khi ghi và khi đọc).
 - **Web** (Next.js): trang điều tra cho phép chọn sự cố, xem đồ thị gọi có tô màu lỗi, Top-5 của B1, báo cáo và mở từng bằng chứng; trang kết quả hiển thị bảng thực nghiệm.
 
@@ -250,4 +250,4 @@ Khi không có khoá LLM, hệ thống vẫn chạy với B1 và bảng tín hi�
 
 ## 3.10. Tóm tắt chương
 
-Chương 3 đã trình bày thiết kế của CloudRCA-Agent: snapshot đóng băng với evidence ID, ba cấu hình so sánh B0, B1, B2, tác tử Full-Routed với công cụ chỉ đọc, luật dừng và ngân sách, validator tất định, và hai phiên bản cải tiến v2, v3. Chương 4 trình bày cách đưa hệ thống lên Google Cloud.
+Chương 3 đã trình bày thiết kế của CloudRCA-Agent: snapshot đóng băng với evidence ID, ba cấu hình so sánh B0, B1, B2, agent Full-Routed với công cụ chỉ đọc, luật dừng và ngân sách, validator tất định, và hai phiên bản cải tiến v2, v3. Chương 4 trình bày cách đưa hệ thống lên Google Cloud.
