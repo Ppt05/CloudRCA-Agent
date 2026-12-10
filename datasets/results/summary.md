@@ -1,6 +1,6 @@
 # Kết quả thực nghiệm A
 
-4 ca có kết quả hiện hành (2 dev, 2 test, 0 test bổ sung; danh mục có 12 ca), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.
+8 ca có kết quả hiện hành (2 dev, 2 test, 4 test bổ sung; danh mục có 12 ca), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.
 
 Cột: AC@k = tỉ lệ ca có đáp án trong Top-k; Avg@5 = trung bình AC@1..5; Citation = tỉ lệ evidence ID hợp lệ trong bản nháp; Partial = tỉ lệ báo cáo chưa đủ bằng chứng để kết luận; Removed = tỉ lệ phát biểu bị validator gỡ; Root types = số loại dữ liệu dẫn cho nguyên nhân gốc; Propagation = tỉ lệ bước lan truyền khớp cạnh gọi; Fallback B1 = tỉ lệ ca agent không tự kết luận nên dùng Top-5 của B1; AC@1 self (n) = AC@1 trên các ca agent tự kết luận.
 
@@ -16,4 +16,13 @@ n = số dòng (ca × lần chạy); Lần = số lần chạy.
 | B1 | test | 2 | 1 | 1.00 | 1.00 | 1.00 | - | 0 | 13.93 | 1.00 | - | - | - | - | - | - | - | - |
 | B2 | test | 2 | 1 | 0.50 | 1.00 | 0.90 | 0.94 | 5493.5 | 22.32 | 0.50 | - | 0.50 | 1.50 | 0.00 | 0.50 | 0.09 | - | - |
 | Full-Routed | test | 2 | 1 | 0.50 | 1.00 | 0.90 | 1.00 | 21929.5 | 174.51 | 0.00 | - | 0.50 | 1 | 0.00 | 1 | 0.02 | 0.00 | 0.50 (2) |
+| B0 | test2 | 4 | 1 | 0.00 | 0.00 | 0.10 | - | 0 | 4.67 | 0.00 | - | - | - | - | - | - | - | - |
+| B1 | test2 | 4 | 1 | 0.25 | 0.50 | 0.45 | - | 0 | 4.67 | 1.00 | - | - | - | - | - | - | - | - |
+| B2 | test2 | 4 | 1 | 0.75 | 1.00 | 0.90 | 1.00 | 6208 | 38.83 | 0.25 | - | 0.39 | 1.25 | 0.00 | 0.25 | 0.12 | - | - |
+| Full-Routed | test2 | 4 | 1 | 0.25 | 0.50 | 0.45 | 1.00 | 18349 | 149.02 | 0.00 | - | 0.47 | 1.75 | 0.00 | 0 | 0.01 | 0.00 | 0.25 (4) |
+| Full-Routed-v2 | test2 | 4 | 1 | 0.25 | 0.50 | 0.45 | 1.00 | 18349 | 149.02 | 0.00 | - | 0.47 | 1.75 | 0.00 | 0 | 0.01 | - | - |
 | Full-Routed-v2 | v2-dev | 4 | 1 | 1.00 | 1.00 | 1.00 | 1.00 | 23128.5 | 165.02 | 0.00 | - | 0.44 | 1.25 | 0.12 | 0.50 | 0.04 | - | - |
+
+> recommendationCacheFailure: no snapshot exported
+
+> recommendationOOM: skipped, invalid capture ['no_fault_signal_in_W']

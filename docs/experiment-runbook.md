@@ -168,3 +168,5 @@ Lời gọi lưu ở `datasets/runs/<ca>/Full-Routed-*.json`.
 - `datasets/snapshots/`, `datasets/runs/` và `datasets/labels/` không commit. Nhãn ở đó chỉ dùng để chấm điểm.
 - Snapshot đã che tên cờ (`[REDACTED_LABEL]`) và các khóa `feature_flag.*`. Lớp gửi LLM che thêm lần nữa.
 - Kết luận chỉ mang tính chỉ báo: 6 ca, không kiểm định thống kê. `--runs` chỉ đo độ dao động của LLM trên cùng snapshot, không thay cho việc có thêm ca.
+
+**Thu và chạy test2 (10/12/2026):** cụm bật 21:25Z ngày 9/12, tắt 01:27Z. Đo thử nhanh ca hạ tầng bị bỏ vì khoảng B của phép đo thử rơi vào lúc cụm vừa khởi động; thay vào đó cả 5 ca được thu và tiêu chí đã commit (707f277) quyết định. Hợp lệ: productCatalogLockContention, emailMemoryLeak, adScaleZero, cartCpuThrottle. Loại: recommendationOOM (giới hạn 30Mi không gây OOMKill; 11 sự kiện k8s đều Normal; span 3 so với 22, trên ngưỡng 10%). recommendationCacheFailure đã bị bỏ từ lúc đo thử trước đó. Lần chạy eval đầu tiên quên đặt `CLOUDRCA_ENV_FILE` nên B2/Full-Routed không gọi LLM nào (0 token, 0 lượt); không có đầu ra mô hình nào được xem, nên chạy lại một lần với profile `single_groq`. Đây là lần chạy duy nhất có LLM trên test2.
