@@ -180,7 +180,7 @@ def build() -> str:
     # ⑥ Evaluation
     add(frame(1250, 640, 620, 520, "⑥ Đánh giá thực nghiệm", RED))
     add(box(1275, 690, 570, 112, "eval/run.py · B0 / B1 / B2 / Full-Routed", ["snapshot đóng băng + nhãn tách riêng (datasets/labels)", "B2 = 1 lượt LLM trên bản tóm tắt · Full-Routed = ④"], logos=("python",), stroke=RED, fill="#FFF1F0"))
-    add(box(1275, 832, 275, 112, "Chỉ số", ["AC@1 · AC@3 · Avg@5", "citation · removed", "AC@1 self · cơ chế"], stroke=RED))
+    add(box(1275, 832, 275, 112, "Chỉ số", ["AC@1 · AC@3 · Avg@5", "citation · removed", "AC@1 self · loại lỗi"], stroke=RED))
     add(box(1570, 832, 275, 112, "datasets/results", ["results.json · .csv", "summary.md"], stroke=RED))
     add(box(1275, 975, 570, 82, "Trang /results trên UI", ["đọc CLOUDRCA_RESULTS_PATH, so sánh cấu hình"], logos=("nextdotjs",), stroke=RED))
     add(arrow("M1552,888 L1566,888", RED))

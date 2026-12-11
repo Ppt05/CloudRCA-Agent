@@ -167,7 +167,7 @@ Set-Location frontend; npx.cmd tsc --noEmit; npm.cmd run test:unit; npm.cmd run 
 ```text
 backend/     FastAPI, worker, agent LangGraph (router, validator), LLM adapter, migrations
 shared/      capture, snapshot, trace stats, B1, correlation, redaction
-eval/        B2, đánh giá B0/B1/B2/Full-Routed/v2, loại lỗi, ablation validator, phiếu chấm mù
+eval/        B2, đánh giá B0/B1/B2/Full-Routed/v2, loại lỗi, ablation validator
 frontend/    Next.js: trang điều tra và /results
 scripts/     launcher demo, smoke test, công cụ thực nghiệm (discover, inject, export)
 datasets/    cấu hình capture và kết quả; snapshots/, runs/, labels/ không vào Git
@@ -186,7 +186,7 @@ tests/       unittest + fixture tổng hợp
   Số ca tự kết luận đúng qua các lần là 1/2, 0/2, 2/2. Kết quả chính phải lấy từ tập test.
 - **Hai ca test bị loại.** Lần thu ngày 09/12/2026, bộ kiểm snapshot loại 2/4 ca test theo tiêu chí định trước (`no_fault_signal_in_W`: service gốc phải có ≥ 3 span lỗi trong W và nhiều hơn B). `adFailure` chỉ có 2 span lỗi ở `ad` (cờ của demo chỉ làm khoảng 1/10 lượt GetAds lỗi); `productCatalogFailure` không sinh lỗi nào ở `product-catalog` trong cả 2 lần thu, kể cả sau khi khởi động lại service. Ngưỡng không được hạ sau khi xem dữ liệu test. Tập test vì vậy còn 2 ca (`paymentUnreachable`, `cartFailure`).
 - **Ablation hạn chế.** Chỉ có ablation validator, tính từ bản nháp đã lưu. Vì quota LLM có hạn, chưa có thực nghiệm thay router bằng thứ tự cố định hay bỏ manh mối đồ thị.
-- **Chỉ số đúng loại lỗi thô.** Bảng từ khoá cố định (`eval/fault_type.py`), không chấm toàn bộ lời giải thích. Điểm chấm tay mù do một người chấm, nên không đo được độ đồng thuận.
+- **Chỉ số đúng loại lỗi thô.** Bảng từ khoá cố định (`eval/fault_type.py`), không chấm toàn bộ lời giải thích.
 - **Log có thể lộ lỗi.** Một số cờ lỗi của demo ghi thông điệp lỗi khá rõ trong log, làm bài toán dễ hơn thực tế.
 - **Citation hợp lệ không phải nhân quả.** Validator chỉ kiểm rằng chuỗi lan truyền không mâu thuẫn với đồ thị gọi.
 - **LLM không tất định.** Đường điều tra có thể khác giữa các lần chạy; mọi quyết định của router được ghi lại.

@@ -33,9 +33,8 @@ Về câu hỏi nghiên cứu: B1 tốt hơn B0 (RQ1, có, nhưng chỉ với m�
 3. **Đưa tín hiệu "service im lặng" vào B1.** Kết quả cho thấy đây là điểm mù lớn nhất của heuristic; bổ sung một thành phần về sự vắng mặt của span có thể nâng B1 mà không tốn token.
 4. **Đồng bộ lời giải thích với thứ hạng.** Cho synthesizer biết thứ hạng cuối và buộc giải thích hạng 1, hoặc tách việc xếp hạng khỏi việc viết lời giải thích.
 5. **Mở rộng loại lỗi:** trễ mạng, mất gói, node chết, xoá Service, sự cố nhiều nguyên nhân, dùng các công cụ gây lỗi như Chaos Mesh.
-6. **Đánh giá chất lượng giải thích bởi người chấm**, tốt nhất là nhiều kỹ sư vận hành độc lập.
-7. **Kiểm chứng lợi thế của agent trên hệ thống lớn.** Bản tóm tắt của B2 giới hạn 20 span lỗi và 20 mẫu log; trên hệ thống hàng trăm service, cần đo xem agent tra thêm bằng công cụ có vượt B2 hay không.
-8. **Tích hợp vào quy trình vận hành:** kích hoạt điều tra tự động từ cảnh báo, gửi báo cáo vào kênh trao đổi của nhóm trực.
+6. **Kiểm chứng lợi thế của agent trên hệ thống lớn.** Bản tóm tắt của B2 giới hạn 20 span lỗi và 20 mẫu log; trên hệ thống hàng trăm service, cần đo xem agent tra thêm bằng công cụ có vượt B2 hay không.
+7. **Tích hợp vào quy trình vận hành:** kích hoạt điều tra tự động từ cảnh báo, gửi báo cáo vào kênh trao đổi của nhóm trực.
 
 ## 6.4. Lời kết
 

@@ -6,8 +6,7 @@ import Icon from '../icons';
 type Row = { case: string; split: string; difficulty: string; config: string; truth: string; ranking: string[];
   hit_rank: number | null; citation_validity: number | null; total_tokens: number; seconds: number; partial: boolean; stale?: string };
 type Aggregate = { config: string; split?: string; difficulty?: string; n: number; 'AC@1': number; 'AC@3': number;
-  'Avg@5': number; citation_validity: number | null; mean_tokens: number; mean_seconds: number; partial_rate: number;
-  mechanism_score: number | null };
+  'Avg@5': number; citation_validity: number | null; mean_tokens: number; mean_seconds: number; partial_rate: number };
 type Results = { generated_at: string; git_commit: string; rows: Row[];
   summary: { by_config_split: Aggregate[]; by_config_difficulty: Aggregate[]; note: string; warnings?: string[]; stale?: { case: string; config: string; split: string; stale: string }[] } };
 const CONFIGS = ['B0', 'B1', 'B2', 'Full-Routed', 'Full-Routed-v2', 'Full-Routed-v3'];
@@ -22,11 +21,11 @@ function Pct({ value }: { value: number }) {
 function AggregateTable({ rows, group }: { rows: Aggregate[]; group: 'split' | 'difficulty' }) {
   return <div className="table-wrap"><table><thead><tr><th scope="col">Cấu hình</th><th scope="col">{group === 'split' ? 'Tập' : 'Độ khó'}</th><th scope="col" className="num">n</th>
     <th scope="col">AC@1</th><th scope="col">AC@3</th><th scope="col" className="num">Avg@5</th><th scope="col" className="num">Citation hợp lệ</th><th scope="col" className="num">Token TB</th>
-    <th scope="col" className="num">Giây TB</th><th scope="col" className="num" title="Tỉ lệ báo cáo chưa đủ bằng chứng để kết luận">% chưa kết luận</th><th scope="col" className="num">Điểm cơ chế</th></tr></thead>
+    <th scope="col" className="num">Giây TB</th><th scope="col" className="num" title="Tỉ lệ báo cáo chưa đủ bằng chứng để kết luận">% chưa kết luận</th></tr></thead>
     <tbody>{rows.map(row => <tr key={row.config + row[group]}><th scope="row"><span className={'cfg cfg-' + row.config}>{row.config}</span></th><td>{row[group]}</td><td className="num">{row.n}</td>
       <td><Pct value={row['AC@1']} /></td><td><Pct value={row['AC@3']} /></td><td className="num">{num(row['Avg@5'])}</td>
       <td className="num">{row.citation_validity === null ? '—' : pct(row.citation_validity)}</td><td className="num">{Math.round(row.mean_tokens).toLocaleString('vi-VN')}</td>
-      <td className="num">{num(row.mean_seconds, 1)}</td><td className="num">{pct(row.partial_rate)}</td><td className="num">{num(row.mechanism_score, 1)}</td></tr>)}</tbody></table></div>;
+      <td className="num">{num(row.mean_seconds, 1)}</td><td className="num">{pct(row.partial_rate)}</td></tr>)}</tbody></table></div>;
 }
 
 export default function ResultsPage() {

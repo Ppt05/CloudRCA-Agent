@@ -184,7 +184,6 @@ báo cáo = synthesizer(findings) -> validator -> (sửa 1 lần nếu thiếu g
 5. `eval/b2.py`, `run_b2`: baseline LLM 1 lượt (tóm tắt + một lần gọi).
 6. `eval/fault_type.py`, `classify`: bảng từ khoá, cho ra 6 loại lỗi; `fault_type_match`.
 7. `eval/ablation.py`: bỏ validator, so bản nháp với báo cáo cuối (0 token).
-8. `eval/blind.py`: phiếu chấm mù (`export`) và nhập điểm (`import`).
 
 **Giả mã:**
 ```
