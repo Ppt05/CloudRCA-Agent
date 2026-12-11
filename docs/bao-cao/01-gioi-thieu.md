@@ -16,7 +16,7 @@ Các hệ thống hiện đại thường chạy trên Kubernetes, nơi mỗi se
 2. **Service gốc có thể "im lặng".** Một service bị crash hoặc bị thu nhỏ về 0 bản sao không ghi trace hay log nào trong lúc sự cố; chỉ bên gọi nó có lỗi.
 3. **Lỗi không phải lúc nào cũng là lỗi trả về.** Bão hoà CPU, rò bộ nhớ hay tranh chấp khoá cơ sở dữ liệu làm service chậm đi mà không sinh span lỗi nào.
 
-Có hai hướng tự động hoá RCA chính, với điểm yếu ngược nhau. Các phương pháp **thống kê trên đồ thị gọi** (ví dụ MicroRank, TraceRCA) rẻ, tất định, cho thứ hạng nghi vấn, nhưng chỉ trả về một danh sách tên service, không giải thích cơ chế. Các mô hình **ngôn ngữ lớn** (LLM) có thể đọc log và viết lời giải thích tự nhiên như một kỹ sư, nhưng dễ "bịa" bằng chứng, nhầm tương quan với nhân quả, và tốn chi phí khi phải đọc toàn bộ telemetry.
+Có hai hướng tự động hoá RCA chính, với điểm yếu ngược nhau. Các phương pháp **thống kê trên đồ thị phụ thuộc** (ví dụ MicroRank, TraceRCA) rẻ, tất định, cho thứ hạng nghi vấn, nhưng chỉ trả về một danh sách tên service, không giải thích cơ chế. Các mô hình **ngôn ngữ lớn** (LLM) có thể đọc log và viết lời giải thích tự nhiên như một kỹ sư, nhưng dễ "bịa" bằng chứng, nhầm tương quan với nhân quả, và tốn chi phí khi phải đọc toàn bộ telemetry.
 
 Câu hỏi đặt ra cho đề tài: liệu có thể kết hợp hai hướng, để heuristic đồ thị dẫn đường cho một agent LLM, và ép mọi kết luận của agent phải có bằng chứng kiểm chứng được, nhằm có kết quả tốt hơn từng hướng riêng lẻ hay không?
 
@@ -24,7 +24,7 @@ Câu hỏi đặt ra cho đề tài: liệu có thể kết hợp hai hướng, 
 
 Đề tài đặt ba mục tiêu:
 
-1. **Xây dựng hệ thống** CloudRCA-Agent chạy được trên Kubernetes thật (GKE), gồm: bộ thu và đóng băng dữ liệu sự cố, heuristic xếp hạng trên đồ thị gọi, hệ multi-agent LLM chỉ đọc, validator bằng chứng, giao diện web và cơ sở dữ liệu lưu báo cáo.
+1. **Xây dựng hệ thống** CloudRCA-Agent chạy được trên Kubernetes thật (GKE), gồm: bộ thu và đóng băng dữ liệu sự cố, heuristic xếp hạng trên đồ thị phụ thuộc, hệ multi-agent LLM chỉ đọc, validator bằng chứng, giao diện web và cơ sở dữ liệu lưu báo cáo.
 2. **Đảm bảo an toàn và kiểm chứng được:** agent chỉ có công cụ đọc, không có quyền sửa tài nguyên, không đọc Secret; mỗi phát biểu trong báo cáo phải gắn mã bằng chứng tồn tại thật.
 3. **Đánh giá trung thực** hệ thống so với các baseline, bằng một quy trình thực nghiệm chốt trước (tiêu chí dữ liệu, cấu hình, tập kiểm thử) để kết quả không bị thổi phồng.
 
@@ -32,7 +32,7 @@ Câu hỏi đặt ra cho đề tài: liệu có thể kết hợp hai hướng, 
 
 Ba câu hỏi nghiên cứu được đặt từ khi lập kế hoạch, trước khi có kết quả thực nghiệm, và được giữ nguyên:
 
-- **RQ1.** Heuristic xếp hạng tất định trên đồ thị gọi (B1) có định vị service gốc tốt hơn cách đếm span lỗi đơn giản (B0) không?
+- **RQ1.** Heuristic xếp hạng tất định trên đồ thị phụ thuộc (B1) có định vị service gốc tốt hơn cách đếm span lỗi đơn giản (B0) không?
 - **RQ2.** Một hệ multi-agent LLM có bộ định tuyến, dẫn đường bởi đồ thị và có kiểm chứng (Full-Routed), có định vị tốt hơn việc gọi LLM một lượt trên bản tóm tắt telemetry (B2) không?
 - **RQ3.** Báo cáo của agent có bám bằng chứng không: bao nhiêu phát biểu bị validator gỡ, trích dẫn có hợp lệ không, và chuỗi lan truyền có khớp cạnh gọi thật không?
 
@@ -48,7 +48,7 @@ Vì Full-Routed dùng B1 làm điểm xuất phát, đề tài cũng báo cáo s
 
 ## 1.6. Đóng góp của đề tài
 
-**Phần kế thừa.** Đề tài dùng lại các thành phần có sẵn: ứng dụng OpenTelemetry Demo cùng bộ sinh tải và các cờ lỗi của nó; OpenTelemetry Collector, Jaeger, OpenSearch, Prometheus và Grafana đi kèm demo; nền tảng GKE; mô hình `openai/gpt-oss-120b` qua Groq; và các thư viện mã nguồn mở như Drain3, FastAPI, Next.js, Pydantic. Ý tưởng chấm điểm trên đồ thị gọi và dùng agent LLM cho RCA đã có trong các công trình ở Chương 2.
+**Phần kế thừa.** Đề tài dùng lại các thành phần có sẵn: ứng dụng OpenTelemetry Demo cùng bộ sinh tải và các cờ lỗi của nó; OpenTelemetry Collector, Jaeger, OpenSearch, Prometheus và Grafana đi kèm demo; nền tảng GKE; mô hình `openai/gpt-oss-120b` qua Groq; và các thư viện mã nguồn mở như Drain3, FastAPI, Next.js, Pydantic. Ý tưởng chấm điểm trên đồ thị phụ thuộc và dùng agent LLM cho RCA đã có trong các công trình ở Chương 2.
 
 **Phần đề tài xây dựng**, kèm bằng chứng định lượng:
 

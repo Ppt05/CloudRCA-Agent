@@ -152,7 +152,7 @@ def architecture():
         arrow(ax, (21, 42), (x, 39))
     # ③ worker
     zone(ax, 44, 40, 70, 55, "③ CloudRCA-Agent · worker (đề tài)", True)
-    node(ax, 46.5, 73, 30, 16, "1. Thu và tóm tắt", "gán ID bằng chứng\ndựng đồ thị gọi\nso W với B")
+    node(ax, 46.5, 73, 30, 16, "1. Thu và tóm tắt", "gán ID bằng chứng\ndựng đồ thị phụ thuộc\nso W với B")
     node(ax, 81, 77, 30, 12, "2. B1 + ứng viên v3", "xếp hạng tất định, 0 token")
     node(ax, 81, 60, 30, 12, "B2 (baseline, song song)", "đọc bản tóm tắt của bước 1\n1 lần gọi LLM → Validator", "gray", fs=9.8, bfs=8.4)
     node(ax, 46.5, 42.5, 30, 26, "3. Multi-agent", "Coordinator\n→ Router ⇄ Trace agent,\nLogs/Context agent\n→ Synthesizer\n"
@@ -205,7 +205,7 @@ def case_flow():
         ("Tạo sự cố", "web/API: chọn\nsnapshot hoặc\nthời điểm T"),
         ("Thu dữ liệu", "trace, log, metric,\nsự kiện K8s\ntrong W và B"),
         ("Đóng băng", "chuẩn hoá, che nhãn\nche bí mật\nsnapshot + SHA-256"),
-        ("Phân tích\ntất định", "đồ thị gọi, B0, B1\nmanh mối\nứng viên v3"),
+        ("Phân tích\ntất định", "đồ thị phụ thuộc, B0, B1\nmanh mối\nứng viên v3"),
         ("Điều tra\nmulti-agent", "công cụ chỉ đọc\ntrên snapshot\nngân sách cố định"),
         ("Validator\nvà lưu", "gỡ phát biểu\nthiếu căn cứ\nlưu báo cáo"),
     ]
@@ -247,7 +247,7 @@ def case_flow():
     save(fig, "luong-ca.png")
 
 
-# ---------------------------------------------------------------- Hình 3.3: B1 trên đồ thị gọi (minh hoạ)
+# ---------------------------------------------------------------- Hình 3.3: B1 trên đồ thị phụ thuộc (minh hoạ)
 
 def b1_graph():
     fig, ax = canvas(132, 74)
@@ -325,7 +325,7 @@ def agent_flow():
     arrow(ax, (98, 15.5), (108, 15.5), "xếp hạng", loff=(0, 2.3))
     ax.text(66, 84.5, "Agent chỉ đọc snapshot qua 10 công cụ; không có công cụ ghi, không đọc được nhãn đáp án",
             ha="center", fontsize=9, color=MUTED, style="italic")
-    ax.text(66, 3.5, "v3 thêm ứng viên bất thường và luật v3_rank: ứng viên nằm phía dưới hạng 1 của B1 trên đồ thị gọi,\n"
+    ax.text(66, 3.5, "v3 thêm ứng viên bất thường và luật v3_rank: ứng viên nằm phía dưới hạng 1 của B1 trên đồ thị phụ thuộc,\n"
             "không bị bác bỏ, được supports hoặc có tín hiệu mạnh, sẽ thay hạng 1.",
             ha="center", va="center", fontsize=8.5, color=ORANGE, linespacing=1.25)
     save(fig, "luong-agent.png")

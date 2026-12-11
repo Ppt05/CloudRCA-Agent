@@ -98,7 +98,7 @@ Snapshot được đóng băng thành `request.json` kèm `manifest.json` chứa
 
 Mỗi bản ghi giữ nguồn, service, thời điểm và phạm vi (W, B hoặc ngữ cảnh). Đây là nền tảng để validator kiểm trích dẫn.
 
-## 3.4. Đồ thị gọi và các manh mối
+## 3.4. Đồ thị phụ thuộc và các manh mối
 
 Hàm `build_service_graph` (`shared/service_graph.py`) dựng đồ thị từ quan hệ cha–con giữa các span thuộc hai service khác nhau: nếu span cha thuộc A và span con thuộc B thì có cạnh A → B. Với mỗi cạnh, hệ thống đếm số lời gọi và số lời gọi lỗi trong W và B (`edge_stats`).
 
@@ -109,13 +109,19 @@ Hai manh mối được tính cho agent:
 
 Các manh mối được đưa cho agent và ghi rõ là *gợi ý nơi điều tra*, không phải bằng chứng nhân quả.
 
+**Vì sao gọi là "dẫn hướng theo đồ thị".** Đồ thị phụ thuộc không chỉ là đầu vào của B1 mà điều khiển cả ba khâu của hệ multi-agent:
+
+1. **Giả thuyết ban đầu lấy từ đồ thị.** Coordinator đặt giả thuyết từ thứ hạng B1, vốn tính trên đồ thị (lỗi tự sinh, hệ số lan truyền P_prop theo cạnh). Ở v3, ứng viên bổ sung cũng dựa vào đồ thị: một dịch vụ được coi là *im lặng* khi số span của nó trong W giảm còn rất ít so với B trong khi ít nhất một bên gọi nó (theo cạnh của đồ thị) vẫn có span trong W (`backend/candidates.py`).
+2. **Trace agent truy vấn theo cạnh.** Hai trong bốn công cụ của Trace agent làm việc trên đồ thị: `get_service_dependencies` trả về các cạnh chạm tới dịch vụ đang xét kèm số lời gọi và mức tăng lỗi, `get_neighbors` trả về các cạnh vào và ra của một dịch vụ.
+3. **Validator kiểm bước lan truyền theo cạnh.** Mỗi bước "A làm hỏng B" trong báo cáo chỉ được giữ khi có cạnh quan sát được giữa A và B và có span lỗi trong W (`_propagation_problem`, mục 3.7).
+
 ## 3.5. Các cấu hình xếp hạng
 
 ### 3.5.1. B0: đếm span lỗi
 
 B0 xếp service theo số span lỗi trong W, giảm dần. Đây là cách một người vận hành chưa có công cụ thường làm đầu tiên: "service nào lỗi nhiều nhất?".
 
-### 3.5.2. B1: heuristic trên đồ thị gọi
+### 3.5.2. B1: heuristic trên đồ thị phụ thuộc
 
 B1 (`shared/b1.py`) tính năm thành phần cho mỗi service:
 
@@ -135,9 +141,9 @@ Mỗi cột được chuẩn hoá bằng cách chia cho giá trị lớn nhất 
 
 trong đó **P_prop** là tỉ lệ span lỗi trong W có span con trực tiếp lỗi *ở service khác*. P_prop cao nghĩa là lỗi của service này phần lớn đi kèm lỗi của callee, tức nó có vẻ chỉ *chịu* lỗi lan, nên điểm bị giảm. Trọng số bằng nhau 0,2 và hệ số λ = 0,5 được chốt từ kế hoạch ban đầu và không được hiệu chỉnh.
 
-Hình 3.3 minh hoạ hệ số này trên đồ thị gọi: khi product-catalog tự sinh lỗi, frontend, checkout và recommendation đều có span lỗi, nhưng các span đó có con lỗi ở product-catalog nên P_prop gần 1 và điểm của chúng chỉ còn khoảng một nửa.
+Hình 3.3 minh hoạ hệ số này trên đồ thị phụ thuộc: khi product-catalog tự sinh lỗi, frontend, checkout và recommendation đều có span lỗi, nhưng các span đó có con lỗi ở product-catalog nên P_prop gần 1 và điểm của chúng chỉ còn khoảng một nửa.
 
-![Hình 3.3: Minh hoạ B1 trừ điểm lỗi lan truyền trên đồ thị gọi](hinh/b1-do-thi.png)
+![Hình 3.3: Minh hoạ B1 trừ điểm lỗi lan truyền trên đồ thị phụ thuộc](hinh/b1-do-thi.png)
 
 Hai quy ước quan trọng:
 
@@ -233,7 +239,7 @@ v2 không gọi thêm LLM; nó áp một luật tất định lên báo cáo đ�
 
 ### 3.8.2. Full-Routed-v3: nghi phạm ngoài B1
 
-Kết quả test2 cho thấy vấn đề ngược lại: khi B1 sai, agent điều tra đúng những gì B1 gợi ý nên cũng sai. v3 sửa ở gốc: thêm các nghi phạm từ những tín hiệu B1 dùng kém. Hàm `anomaly_candidates` (`backend/candidates.py`) tìm, trong các service có mặt trên đồ thị gọi:
+Kết quả test2 cho thấy vấn đề ngược lại: khi B1 sai, agent điều tra đúng những gì B1 gợi ý nên cũng sai. v3 sửa ở gốc: thêm các nghi phạm từ những tín hiệu B1 dùng kém. Hàm `anomaly_candidates` (`backend/candidates.py`) tìm, trong các service có mặt trên đồ thị phụ thuộc:
 
 | Tín hiệu | Điều kiện | Mức |
 |---|---|---|
@@ -250,9 +256,9 @@ v3 khác Full-Routed ở ba điểm:
 
 1. **Giả thuyết:** luôn gồm hạng 1 của B1 và tối đa 2 ứng viên bất thường (không trùng hạng 1), mỗi ứng viên kèm mô tả tín hiệu quan sát được; coordinator được nhắc thêm rằng thông điệp "không kết nối được" có thể là lỗi cấu hình của chính bên gọi.
 2. **Định tuyến:** mỗi giả thuyết phải được kiểm ít nhất một lần trước khi được dừng vì đã xác nhận; ứng viên bất thường được kiểm bằng log/metric/sự kiện trước, vì service im lặng không để lại trace lỗi.
-3. **Xếp hạng cuối** (`v3_rank`): một ứng viên không bị bác bỏ, nằm *phía dưới* hạng 1 của B1 trên đồ thị gọi (là callee trực tiếp hoặc gián tiếp), và được `supports` hoặc có tín hiệu mạnh (im lặng, Warning), sẽ thay hạng 1. Ứng viên không nằm phía dưới chỉ thắng khi nó được `supports` mà hạng 1 của B1 thì không. Các trường hợp khác giữ hạng 1 của B1.
+3. **Xếp hạng cuối** (`v3_rank`): một ứng viên không bị bác bỏ, nằm *phía dưới* hạng 1 của B1 trên đồ thị phụ thuộc (là callee trực tiếp hoặc gián tiếp), và được `supports` hoặc có tín hiệu mạnh (im lặng, Warning), sẽ thay hạng 1. Ứng viên không nằm phía dưới chỉ thắng khi nó được `supports` mà hạng 1 của B1 thì không. Các trường hợp khác giữ hạng 1 của B1.
 
-Như vậy v3 vẫn dựa vào đồ thị gọi: đồ thị quyết định ứng viên nào được phép thay thế B1. Lý do là lỗi lan ngược theo chiều gọi, nên nếu một callee có dấu hiệu tự hỏng thì nó hợp lý hơn bên gọi nó.
+Như vậy v3 vẫn dựa vào đồ thị phụ thuộc: đồ thị quyết định ứng viên nào được phép thay thế B1. Lý do là lỗi lan ngược theo chiều gọi, nên nếu một callee có dấu hiệu tự hỏng thì nó hợp lý hơn bên gọi nó.
 
 v3 được thiết kế sau khi xem test2, nên 8 ca cũ là dữ liệu phát triển (gọi là `v3-dev`). Cấu hình được đóng băng bằng tag `experiment-c-freeze` trước khi thu tập test3.
 
@@ -261,7 +267,7 @@ v3 được thiết kế sau khi xem test2, nên 8 ca cũ là dữ liệu phát 
 - **API** (FastAPI, `backend/app.py`): đăng nhập (mật khẩu băm, phiên bằng cookie HttpOnly, SameSite=Strict), tạo sự cố (từ snapshot hoặc từ cửa sổ thời gian sống), xem báo cáo và bằng chứng. API từ chối yêu cầu ghi có header Origin lạ và giới hạn số lần đăng nhập sai.
 - **Worker** (`backend/worker.py`): lấy sự cố trong hàng đợi (dùng khoá tư vấn của PostgreSQL để chỉ một worker xử lý), thu dữ liệu sống nếu cần, chạy phân tích, gọi agent và lưu báo cáo. Worker là thành phần duy nhất giữ khoá LLM.
 - **Cơ sở dữ liệu** PostgreSQL lưu người dùng, sự cố, báo cáo, bằng chứng (đã che dữ liệu nhạy cảm khi ghi và khi đọc).
-- **Web** (Next.js): trang điều tra cho phép chọn sự cố, xem đồ thị gọi có tô màu lỗi, Top-5 của B1, báo cáo và mở từng bằng chứng; trang kết quả hiển thị bảng thực nghiệm.
+- **Web** (Next.js): trang điều tra cho phép chọn sự cố, xem đồ thị phụ thuộc có tô màu lỗi, Top-5 của B1, báo cáo và mở từng bằng chứng; trang kết quả hiển thị bảng thực nghiệm.
 
 Khi không có khoá LLM, hệ thống vẫn chạy với B1 và bảng tín hiệu; báo cáo được đánh dấu thiếu phần LLM.
 

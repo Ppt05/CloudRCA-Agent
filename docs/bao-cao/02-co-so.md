@@ -2,7 +2,7 @@
 
 ## 2.1. Kiến trúc microservice và sự lan truyền lỗi
 
-Trong kiến trúc microservice, mỗi service đảm nhận một chức năng nghiệp vụ hẹp và giao tiếp với các service khác qua lời gọi mạng đồng bộ (HTTP, gRPC) hoặc bất đồng bộ (hàng đợi thông điệp như Kafka). Tập các lời gọi tạo thành một **đồ thị phụ thuộc** (hay đồ thị gọi): đỉnh là service, cạnh có hướng từ bên gọi (caller) tới bên bị gọi (callee).
+Trong kiến trúc microservice, mỗi service đảm nhận một chức năng nghiệp vụ hẹp và giao tiếp với các service khác qua lời gọi mạng đồng bộ (HTTP, gRPC) hoặc bất đồng bộ (hàng đợi thông điệp như Kafka). Tập các lời gọi tạo thành một **đồ thị phụ thuộc dịch vụ** (đồ thị gọi): đỉnh là dịch vụ, cạnh có hướng từ bên gọi (caller) tới bên bị gọi (callee), và trong đề tài này cạnh được lấy từ quan hệ cha–con của span trong trace. Từ đây báo cáo gọi tắt là *đồ thị phụ thuộc*.
 
 Khi một callee gặp sự cố, mọi caller trực tiếp và gián tiếp của nó đều có thể bị ảnh hưởng. Có bốn dạng ảnh hưởng thường gặp:
 
@@ -15,7 +15,7 @@ Hệ quả quan trọng cho RCA là: *số lượng lỗi quan sát được ở
 
 ## 2.2. Observability và OpenTelemetry
 
-**Trace phân tán.** Mỗi yêu cầu được gán một *trace ID*; mỗi đoạn xử lý trong một service là một *span*, có thời điểm bắt đầu, thời lượng, tên thao tác, thẻ (tag) và span cha. Cây span của một trace cho biết yêu cầu đi qua những service nào, theo thứ tự nào, mất bao lâu ở mỗi nơi và lỗi phát sinh ở đâu. Ý tưởng này được phổ biến bởi Dapper của Google [1]. Từ quan hệ cha–con giữa các span thuộc hai service khác nhau, có thể dựng đồ thị gọi quan sát được. Đề tài dùng Jaeger làm kho trace.
+**Trace phân tán.** Mỗi yêu cầu được gán một *trace ID*; mỗi đoạn xử lý trong một service là một *span*, có thời điểm bắt đầu, thời lượng, tên thao tác, thẻ (tag) và span cha. Cây span của một trace cho biết yêu cầu đi qua những service nào, theo thứ tự nào, mất bao lâu ở mỗi nơi và lỗi phát sinh ở đâu. Ý tưởng này được phổ biến bởi Dapper của Google [1]. Từ quan hệ cha–con giữa các span thuộc hai service khác nhau, có thể dựng đồ thị phụ thuộc quan sát được. Đề tài dùng Jaeger làm kho trace.
 
 **Thời gian tự thân (self-time).** Thời lượng của một span bao gồm cả thời gian chờ các span con. Thời gian tự thân là phần còn lại sau khi trừ thời gian của các span con, phản ánh thời gian service tự xử lý. Một service có độ trễ tổng tăng nhưng thời gian tự thân không đổi thường chỉ đang chờ callee chậm.
 
@@ -44,7 +44,7 @@ Google Kubernetes Engine (GKE) là dịch vụ Kubernetes được quản lý c�
 
 Các phương pháp RCA tự động cho microservice có thể chia theo nguồn dữ liệu.
 
-**Dựa trên trace và đồ thị gọi.** MicroRank [3] xây đồ thị từ trace và dùng một biến thể PageRank cá nhân hoá kết hợp phân tích phổ (spectrum analysis) để xếp hạng service gây tăng độ trễ. TraceRCA [4] khai thác các tập span bất thường cùng xuất hiện để định vị service gốc. MicroHECL [5] lần theo các chuỗi bất thường trên đồ thị gọi để phân biệt service gây lỗi với service chịu lỗi lan. Điểm chung là dùng *cấu trúc* của lỗi: lỗi phát sinh ở đâu và lan theo hướng nào.
+**Dựa trên trace và đồ thị phụ thuộc.** MicroRank [3] xây đồ thị từ trace và dùng một biến thể PageRank cá nhân hoá kết hợp phân tích phổ (spectrum analysis) để xếp hạng service gây tăng độ trễ. TraceRCA [4] khai thác các tập span bất thường cùng xuất hiện để định vị service gốc. MicroHECL [5] lần theo các chuỗi bất thường trên đồ thị phụ thuộc để phân biệt service gây lỗi với service chịu lỗi lan. Điểm chung là dùng *cấu trúc* của lỗi: lỗi phát sinh ở đâu và lan theo hướng nào.
 
 **Dựa trên metric và suy luận nhân quả.** CIRCA [6] dùng đồ thị nhân quả có cấu trúc và kiểm định hồi quy; RCD [7] dùng học cấu trúc nhân quả cục bộ; BARO [8] dùng phát hiện điểm thay đổi Bayes trên chuỗi metric đa biến.
 
