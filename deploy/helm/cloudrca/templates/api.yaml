@@ -1,0 +1,82 @@
+{{- $name := printf "%s-api" (include "cloudrca.name" .) -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+automountServiceAccountToken: {{ .Values.rbac.apiProbe }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector: {{- include "cloudrca.selector" (dict "root" . "component" "api") | nindent 4 }}
+  ports:
+    - {name: http, port: 8000, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.api.replicas }}
+  selector:
+    matchLabels: {{- include "cloudrca.selector" (dict "root" . "component" "api") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: cloudrca
+        {{- include "cloudrca.selector" (dict "root" . "component" "api") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ $name }}
+      {{- include "cloudrca.podSecurity" . | nindent 6 }}
+      initContainers:
+        # Applies migrations and ensures the login account; idempotent on every start.
+        - name: bootstrap
+          image: {{ include "cloudrca.image" (dict "root" . "name" .Values.images.api) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command: [python, deploy/k8s_bootstrap.py]
+          {{- include "cloudrca.containerSecurity" . | nindent 10 }}
+          env:
+            {{- include "cloudrca.databaseEnv" . | nindent 12 }}
+            - name: CLOUDRCA_LOGIN_EMAIL
+              valueFrom:
+                secretKeyRef: {name: {{ include "cloudrca.name" . }}-login, key: email}
+            - name: CLOUDRCA_LOGIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: {{ include "cloudrca.name" . }}-login, key: password}
+          volumeMounts: {{- include "cloudrca.configMounts" . | nindent 12 }}
+          resources: {{- toYaml .Values.api.resources | nindent 12 }}
+      containers:
+        - name: api
+          image: {{ include "cloudrca.image" (dict "root" . "name" .Values.images.api) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          {{- include "cloudrca.containerSecurity" . | nindent 10 }}
+          env:
+            {{- include "cloudrca.databaseEnv" . | nindent 12 }}
+            {{- if .Values.web.public.enabled }}
+            # Browser origin of the public web address (Origin check) and Secure session cookie behind HTTPS.
+            - {name: CLOUDRCA_ALLOWED_ORIGINS, value: {{ printf "https://%s" .Values.web.public.host | quote }}}
+            - {name: CLOUDRCA_SECURE_COOKIE, value: "1"}
+            {{- end }}
+            {{- with .Values.llm.geminiModel }}
+            - {name: GEMINI_MODEL, value: {{ . | quote }}}
+            {{- end }}
+          ports:
+            - {name: http, containerPort: 8000}
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: http}
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources: {{- toYaml .Values.api.resources | nindent 12 }}
+          volumeMounts: {{- include "cloudrca.configMounts" . | nindent 12 }}
+      volumes: {{- include "cloudrca.configVolumes" . | nindent 8 }}

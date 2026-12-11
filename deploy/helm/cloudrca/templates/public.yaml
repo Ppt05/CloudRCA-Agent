@@ -1,0 +1,56 @@
+{{- if .Values.web.public.enabled -}}
+{{- $pub := .Values.web.public -}}
+{{- if not $pub.host }}{{ fail "web.public.host is required when web.public.enabled" }}{{ end -}}
+{{- $name := printf "%s-web" (include "cloudrca.name" .) -}}
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: {{ $name }}
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+spec:
+  domains: [{{ $pub.host | quote }}]
+---
+apiVersion: networking.gke.io/v1beta1
+kind: FrontendConfig
+metadata:
+  name: {{ $name }}
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+spec:
+  redirectToHttps: {enabled: true}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+  annotations:
+    kubernetes.io/ingress.class: gce
+    networking.gke.io/managed-certificates: {{ $name }}
+    networking.gke.io/v1beta1.FrontendConfig: {{ $name }}
+    {{- with $pub.staticIpName }}
+    kubernetes.io/ingress.global-static-ip-name: {{ . }}
+    {{- end }}
+spec:
+  defaultBackend:
+    service:
+      name: {{ $name }}
+      port: {number: 3000}
+{{- if .Values.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-public
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "cloudrca.selector" (dict "root" . "component" "web") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- range $pub.lbSourceRanges }}
+        - ipBlock: {cidr: {{ . }}}
+        {{- end }}
+      ports: [{protocol: TCP, port: 3000}]
+{{- end }}
+{{- end }}

@@ -1,0 +1,127 @@
+{{- if .Values.networkPolicy.enabled -}}
+{{- /*
+Default deny for every pod in the release namespace, then one allow per needed path.
+Enforced only when the cluster has network policy enforcement / Dataplane V2 (D-04).
+kubectl port-forward enters the pod's network namespace, so it is not blocked by these rules.
+*/ -}}
+{{- $np := .Values.networkPolicy -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "cloudrca.name" . }}-default-deny
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "cloudrca.name" . }}-allow-dns
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "cloudrca.name" . }}-web
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "cloudrca.selector" (dict "root" . "component" "web") | nindent 6 }}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {{- include "cloudrca.selector" (dict "root" . "component" "api") | nindent 14 }}
+      ports: [{protocol: TCP, port: 8000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "cloudrca.name" . }}-api
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "cloudrca.selector" (dict "root" . "component" "api") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {{- include "cloudrca.selector" (dict "root" . "component" "web") | nindent 14 }}
+      ports: [{protocol: TCP, port: 8000}]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {{- include "cloudrca.selector" (dict "root" . "component" "postgres") | nindent 14 }}
+      ports: [{protocol: TCP, port: 5432}]
+    {{- include "cloudrca.storeEgress" . | nindent 4 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "cloudrca.name" . }}-worker
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "cloudrca.selector" (dict "root" . "component" "worker") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {{- include "cloudrca.selector" (dict "root" . "component" "postgres") | nindent 14 }}
+      ports: [{protocol: TCP, port: 5432}]
+    {{- include "cloudrca.storeEgress" . | nindent 4 }}
+    {{- if $np.llmEgress.enabled }}
+    # LLM providers (api.groq.com, openrouter.ai, generativelanguage.googleapis.com) by port,
+    # since NetworkPolicy has no host names; private and link-local ranges stay blocked.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: {{- toYaml $np.llmEgress.except | nindent 14 }}
+      ports: [{protocol: TCP, port: 443}]
+    {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "cloudrca.name" . }}-postgres
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "cloudrca.selector" (dict "root" . "component" "postgres") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {{- include "cloudrca.selector" (dict "root" . "component" "api") | nindent 14 }}
+        - podSelector:
+            matchLabels: {{- include "cloudrca.selector" (dict "root" . "component" "worker") | nindent 14 }}
+      ports: [{protocol: TCP, port: 5432}]
+{{- end }}
+
+{{- define "cloudrca.storeEgress" -}}
+# Jaeger, OpenSearch, Prometheus in the investigated namespace (read-only HTTP queries).
+- to:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: {{ .Values.target.namespace }}}
+  ports:
+    {{- range .Values.target.storePorts }}
+    - {protocol: TCP, port: {{ . }}}
+    {{- end }}
+{{- with .Values.networkPolicy.kubeApiCidrs }}
+# Kubernetes API server (control-plane endpoint), for kubectl with the pod's own token.
+- to:
+    {{- range . }}
+    - ipBlock: {cidr: {{ . }}}
+    {{- end }}
+  ports:
+    - {protocol: TCP, port: 443}
+{{- end }}
+{{- end -}}

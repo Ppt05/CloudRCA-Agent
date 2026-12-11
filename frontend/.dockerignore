@@ -1,0 +1,7 @@
+node_modules
+.next
+tests
+unit
+playwright.config.ts
+*.log
+.env*

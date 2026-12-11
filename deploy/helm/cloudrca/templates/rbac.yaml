@@ -1,0 +1,54 @@
+{{- /*
+Read-only access in the investigated namespace only (F11). No Secret, no ConfigMap, no write
+verb, no pods/exec or pods/portforward, nothing cluster-wide. The worker cannot change flagd.
+*/ -}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "cloudrca.name" . }}-worker-readonly
+  namespace: {{ .Values.target.namespace }}
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+rules: {{- toYaml .Values.rbac.workerRules | nindent 2 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "cloudrca.name" . }}-worker-readonly
+  namespace: {{ .Values.target.namespace }}
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "cloudrca.name" . }}-worker-readonly
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "cloudrca.name" . }}-worker
+    namespace: {{ .Release.Namespace }}
+{{- if .Values.rbac.apiProbe }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "cloudrca.name" . }}-api-probe
+  namespace: {{ .Values.target.namespace }}
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "cloudrca.name" . }}-api-probe
+  namespace: {{ .Values.target.namespace }}
+  labels: {{- include "cloudrca.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "cloudrca.name" . }}-api-probe
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "cloudrca.name" . }}-api
+    namespace: {{ .Release.Namespace }}
+{{- end }}

@@ -2,6 +2,7 @@
 
 from contextlib import asynccontextmanager
 import json
+import os
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
@@ -30,12 +31,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="CloudRCA snapshot API", debug=False, lifespan=lifespan)
     failed_logins = {}
+    # A public deployment (Helm web.public) names its https origin here; local demo keeps loopback only.
+    extra_origins = {o.strip().rstrip("/") for o in os.environ.get("CLOUDRCA_ALLOWED_ORIGINS", "").split(",") if o.strip()}
+    secure_cookie = os.environ.get("CLOUDRCA_SECURE_COOKIE", "") == "1"
 
     @app.middleware("http")
     async def strict_json(request, call_next):
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
             origin = request.headers.get("origin")
-            if origin and origin not in {str(request.base_url).rstrip("/"), "http://127.0.0.1:3000", "http://localhost:3000"}:
+            if origin and origin not in {str(request.base_url).rstrip("/"), "http://127.0.0.1:3000", "http://localhost:3000", *extra_origins}:
                 return JSONResponse(status_code=403, content={"detail": "Origin rejected"})
         public = {"/api/health", "/api/auth/login"}
         if settings.require_auth and request.url.path.startswith("/api/") and request.url.path not in public:
@@ -87,7 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             failed_logins[key] = attempts + [time.monotonic()]
             raise HTTPException(401, "Invalid sign-in")
         failed_logins.pop(key, None)
-        response.set_cookie("cloudrca_session", token, httponly=True, samesite="strict", secure=request.url.scheme == "https", max_age=28800)
+        response.set_cookie("cloudrca_session", token, httponly=True, samesite="strict", secure=secure_cookie or request.url.scheme == "https", max_age=28800)
         return {"email": payload.email}
 
     @app.get("/api/auth/me")
