@@ -162,6 +162,17 @@ Lời gọi lưu ở `datasets/runs/<ca>/Full-Routed-*.json`.
 **Giới hạn (ghi vào luận văn):** không chạy thực nghiệm cắt bớt thành phần (thứ tự cố định thay router, bỏ manh mối đồ thị, bỏ validator) vì quota LLM có hạn, nên chưa tách riêng được đóng góp của router, đồ thị và validator. Cột *Removed* cho biết validator đã gỡ bao nhiêu phát biểu không có căn cứ khỏi bản nháp của Full-Routed.
 
 
+## Lưu dữ liệu trên GCS
+
+`datasets/` không vào Git. Để không mất dữ liệu khi hỏng máy, sao nó lên một bucket GCS riêng bằng `deploy/scripts/storage.ps1` (nhánh `storage-gcs`/`deploy/k8s-helm`). Cần `gcloud auth login` bằng tài khoản có quyền trên project của cụm `depgraph-pilot`; script luôn truyền `--project`, không cần `gcloud config set project`.
+
+- `init`: tạo bucket `<project>-cloudrca-data` (ghi đè bằng `$env:CLOUDRCA_BUCKET`) ở `us-central1`, lớp Standard, `--uniform-bucket-level-access`, `--public-access-prevention`, bật versioning. Chạy lại không sao.
+- `push`: `gcloud storage rsync datasets gs://BUCKET/datasets --recursive`, không có `--delete-unmatched-destination-objects`, nên file xóa ở máy vẫn còn trong bucket. Bỏ qua `.env*`, `.local/`, `*.pem|key|p12|pfx` và file JSON tên chứa credential/secret/service-account. Thư mục khác: `-Datasets <đường dẫn>` hoặc `$env:CLOUDRCA_DATASETS` (cần khi chạy từ worktree, vì `datasets/` chỉ có ở bản checkout chính).
+- `pull`: rsync ngược về `datasets/`, không xóa file local.
+- `backup-db`: nếu cụm có node và `cloudrca-postgres-0` đang Running, chạy `pg_dump -Fc` trong pod (mật khẩu lấy từ biến môi trường của container, không in ra), kiểm bằng `pg_restore -l`, rồi đẩy lên `gs://BUCKET/db-backups/<UTC>.dump`. Cụm 0 node hoặc CloudRCA đã về 0: báo và thoát mã 2, không tự bật cụm. Nên chạy trước `down.ps1` nếu phiên vừa tạo sự cố mới.
+
+Chi phí: khoảng 140 MB (151 file, 12/2026), dưới 0,01 USD/tháng; versioning giữ bản cũ khi file bị ghi đè nên dung lượng tăng chậm theo số lần sửa. `labels/` là ground truth: bucket phải private, không cấp quyền `allUsers`, và agent/worker không được đọc bucket.
+
 ## Ghi chú
 
 - Export ngay sau khi tắt cờ: Kubernetes chỉ giữ event khoảng 1 giờ.

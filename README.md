@@ -154,6 +154,19 @@ Nhánh `deploy/k8s-helm` (chưa merge vào main; đang chạy image `v0.2.0` tr�
 
 Image được build từ code tại thời điểm build. Muốn cập nhật code đang chạy trên cụm, phải build lại image với tag mới rồi chạy `helm upgrade`.
 
+### Lưu dữ liệu thực nghiệm trên GCS
+
+`datasets/` (snapshot, nhãn, lượt chạy, kết quả) không vào Git, nên được sao lên một bucket riêng để không chỉ nằm trên một máy. Script `deploy/scripts/storage.ps1` (cần `gcloud auth login` trước):
+
+```powershell
+.\deploy\scripts\storage.ps1 init        # tạo bucket <project>-cloudrca-data một lần (private, có versioning)
+.\deploy\scripts\storage.ps1 push        # datasets\ -> gs://.../datasets, không xóa gì trong bucket
+.\deploy\scripts\storage.ps1 pull        # bucket -> datasets\, không xóa file local
+.\deploy\scripts\storage.ps1 backup-db   # pg_dump PostgreSQL trên GKE -> gs://.../db-backups/ (chỉ khi cụm đang chạy)
+```
+
+Khoảng 140 MB, tốn dưới 0,01 USD/tháng (Standard, us-central1). `labels/` là đáp án nên bucket phải private; agent không đọc bucket. Chi tiết: `docs/experiment-runbook.md`, mục *Lưu dữ liệu trên GCS*.
+
 ## Kiểm thử
 
 ```powershell
