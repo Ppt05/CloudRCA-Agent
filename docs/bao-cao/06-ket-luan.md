@@ -13,7 +13,7 @@ Khoá luận đã xây dựng và đánh giá CloudRCA-Agent, một hệ thống
    - mọi kết quả, kể cả kết quả thua, được báo cáo.
 4. **Một phát hiện có giá trị thực tiễn:** ưu thế của heuristic đồ thị và của LLM đảo chiều theo loại lỗi. Heuristic đúng với lỗi lộ thành span lỗi tự sinh nhưng mù với service im lặng và lỗi tài nguyên; LLM đọc thẳng telemetry thì ngược lại. Một agent chỉ kiểm giả thuyết của heuristic sẽ thừa hưởng điểm mù của heuristic.
 
-Về câu hỏi nghiên cứu: B1 tốt hơn B0 (RQ1, có, nhưng chỉ với một nhóm lỗi); Full-Routed chưa tốt hơn LLM một lượt về định vị (RQ2, không, trên 6 ca test và test2); báo cáo của agent bám bằng chứng khi có validator (RQ3, có). [Bổ sung kết luận về v3 trên test3: chờ kết quả 11/12.]
+Về câu hỏi nghiên cứu: B1 tốt hơn B0 (RQ1, có, nhưng chỉ với một nhóm lỗi); Full-Routed chưa tốt hơn LLM một lượt về định vị (RQ2, không, trên 6 ca test và test2); báo cáo của agent bám bằng chứng khi có validator (RQ3, có). Trên test3, Full-Routed-v3 ngang B2 (AC@1 0,67, AC@3 1,00 ở cả hai lần chạy) và tìm được service im lặng mà B1 bỏ sót, nhưng tốn khoảng 2,8 lần token và lời giải thích thường nêu sai loại lỗi.
 
 ## 6.2. Hạn chế
 

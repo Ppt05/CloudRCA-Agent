@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-10T09:30:22+00:00",
- "git_commit": "44fd11cd5548ef9bf2f39d491d5409bd059b50a6",
+ "generated_at": "2026-12-11T04:49:04+00:00",
+ "git_commit": "517fd70b2f7b29e68becad0b0a4ff34e07b0020a",
  "rows": [
   {
    "case": "paymentFailure",
@@ -1372,6 +1372,230 @@
    "root_source_types": 1,
    "propagation_validity": 0.0,
    "fault_type_match": false
+  },
+  {
+   "case": "adManualGc",
+   "split": "test3",
+   "difficulty": "hard",
+   "config": "Full-Routed-v3",
+   "run": 1,
+   "truth": "ad",
+   "ranking": [
+    "ad",
+    "frontend",
+    "shipping",
+    "cart",
+    "quote"
+   ],
+   "hit_rank": 1,
+   "citation_validity": 1.0,
+   "llm_calls": 9,
+   "total_tokens": 18153,
+   "seconds": 121.359,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.25,
+   "root_source_types": 1,
+   "propagation_validity": 0.0,
+   "fault_type_match": false,
+   "v3_decision": {
+    "b1_top": "ad",
+    "final_root": "ad",
+    "reason": "b1_top",
+    "candidates": []
+   }
+  },
+  {
+   "case": "adManualGc",
+   "split": "test3",
+   "difficulty": "hard",
+   "config": "Full-Routed-v3",
+   "run": 2,
+   "truth": "ad",
+   "ranking": [
+    "ad",
+    "frontend",
+    "shipping",
+    "cart",
+    "quote"
+   ],
+   "hit_rank": 1,
+   "citation_validity": 1.0,
+   "llm_calls": 9,
+   "total_tokens": 18122,
+   "seconds": 176.86,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.4,
+   "root_source_types": 2,
+   "propagation_validity": 0.0,
+   "fault_type_match": false,
+   "v3_decision": {
+    "b1_top": "ad",
+    "final_root": "ad",
+    "reason": "b1_top",
+    "candidates": []
+   }
+  },
+  {
+   "case": "recommendationScaleZero",
+   "split": "test3",
+   "difficulty": "medium",
+   "config": "Full-Routed-v3",
+   "run": 1,
+   "truth": "recommendation",
+   "ranking": [
+    "recommendation",
+    "frontend",
+    "payment",
+    "checkout",
+    "ad"
+   ],
+   "hit_rank": 1,
+   "citation_validity": 1.0,
+   "llm_calls": 11,
+   "total_tokens": 24905,
+   "seconds": 181.109,
+   "partial": true,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.6666666666666666,
+   "root_source_types": 0,
+   "propagation_validity": 0.0,
+   "fault_type_match": true,
+   "v3_decision": {
+    "b1_top": "frontend",
+    "final_root": "recommendation",
+    "reason": "downstream_candidate",
+    "candidates": [
+     "recommendation"
+    ]
+   }
+  },
+  {
+   "case": "recommendationScaleZero",
+   "split": "test3",
+   "difficulty": "medium",
+   "config": "Full-Routed-v3",
+   "run": 2,
+   "truth": "recommendation",
+   "ranking": [
+    "recommendation",
+    "frontend",
+    "payment",
+    "checkout",
+    "ad"
+   ],
+   "hit_rank": 1,
+   "citation_validity": 1.0,
+   "llm_calls": 12,
+   "total_tokens": 25343,
+   "seconds": 243.562,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.3333333333333333,
+   "root_source_types": 2,
+   "propagation_validity": 0.0,
+   "fault_type_match": false,
+   "v3_decision": {
+    "b1_top": "frontend",
+    "final_root": "recommendation",
+    "reason": "downstream_candidate",
+    "candidates": [
+     "recommendation"
+    ]
+   }
+  },
+  {
+   "case": "productCatalogCpuThrottle",
+   "split": "test3",
+   "difficulty": "hard",
+   "config": "Full-Routed-v3",
+   "run": 1,
+   "truth": "product-catalog",
+   "ranking": [
+    "frontend",
+    "product-catalog",
+    "checkout",
+    "quote",
+    "recommendation"
+   ],
+   "hit_rank": 2,
+   "citation_validity": 1.0,
+   "llm_calls": 12,
+   "total_tokens": 23669,
+   "seconds": 198.579,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.5,
+   "root_source_types": 1,
+   "propagation_validity": 0.0,
+   "fault_type_match": false,
+   "v3_decision": {
+    "b1_top": "frontend",
+    "final_root": "frontend",
+    "reason": "b1_top",
+    "candidates": [
+     "product-catalog",
+     "checkout"
+    ]
+   }
+  },
+  {
+   "case": "productCatalogCpuThrottle",
+   "split": "test3",
+   "difficulty": "hard",
+   "config": "Full-Routed-v3",
+   "run": 2,
+   "truth": "product-catalog",
+   "ranking": [
+    "frontend",
+    "product-catalog",
+    "checkout",
+    "quote",
+    "recommendation"
+   ],
+   "hit_rank": 2,
+   "citation_validity": null,
+   "llm_calls": 3,
+   "total_tokens": 0,
+   "seconds": 96.407,
+   "partial": true,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [],
+   "claims_removed_rate": null,
+   "root_source_types": 0,
+   "propagation_validity": null,
+   "fault_type_match": false,
+   "v3_decision": {
+    "b1_top": "frontend",
+    "final_root": "frontend",
+    "reason": "b1_top",
+    "candidates": [
+     "product-catalog",
+     "checkout"
+    ]
+   }
   }
  ],
  "summary": {
@@ -1793,6 +2017,32 @@
     "Avg@5_sd": null
    },
    {
+    "config": "Full-Routed-v3",
+    "split": "test3",
+    "n": 6,
+    "AC@1": 0.6666666666666666,
+    "AC@3": 1.0,
+    "Avg@5": 0.9333,
+    "citation_validity": 1.0,
+    "mean_tokens": 18365.3,
+    "mean_seconds": 169.65,
+    "partial_rate": 0.3333333333333333,
+    "mechanism_score": null,
+    "claims_removed_rate": 0.43,
+    "root_source_types": 1,
+    "propagation_validity": 0.0,
+    "fault_type_rate": 0.1667,
+    "AC@1_per_1k_tokens": 0.0363,
+    "fallback_rate": 0.0,
+    "AC@1_self": 0.6666666666666666,
+    "n_self": 6,
+    "runs": 2,
+    "n_cases": 3,
+    "AC@1_sd": 0.0,
+    "AC@3_sd": 0.0,
+    "Avg@5_sd": 0.0
+   },
+   {
     "config": "Full-Routed-v2",
     "split": "v2-dev",
     "n": 4,
@@ -2030,7 +2280,7 @@
    }
   ],
   "stale": [],
-  "note": "11 ca có kết quả hiện hành (2 dev, 2 test, 4 test bổ sung, 3 test3; danh mục có 16 ca), mỗi ca chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.",
+  "note": "11 ca có kết quả hiện hành (2 dev, 2 test, 4 test bổ sung, 3 test3; danh mục có 16 ca), cấu hình có LLM chạy tới 2 lần trên cùng snapshot, AC@k ghi trung bình ± độ lệch chuẩn giữa các lần chạy; B0/B1 tất định nên chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.",
   "warnings": [
    "failedReadinessProbe: skipped, invalid capture ['no_fault_signal_in_W']"
   ]

@@ -211,15 +211,15 @@ Trên test3, B0, B1 và B2 được chạy một lần ngày 10/12/2026; v3 đư
 | B0 | 0,00 | 0,00 | 0,00 | 0 | – |
 | B1 | 0,33 | 0,67 | 0,60 | 0 | – |
 | B2 | 0,67 | 1,00 | 0,87 | 6.569 | 0,67 |
-| Full-Routed-v3 (TB 2 lần ± độ lệch) | [chờ kết quả 11/12] | [chờ] | [chờ] | [chờ] | [chờ] |
+| Full-Routed-v3 (TB 2 lần ± độ lệch) | 0,67 ± 0,00 | 1,00 ± 0,00 | 0,93 ± 0,00 | 18.365 | 0,17 |
 
 : Bảng 5.9: Kết quả trên tập test3 (3 ca hợp lệ)
 
 | Ca (đáp án) | B0 | B1 | B2 | v3 lần 1 | v3 lần 2 |
 |---|---|---|---|---|---|
-| adManualGc (ad) | – | 1 | 1 | [chờ] | [chờ] |
-| recommendationScaleZero (recommendation) | – | – | 1 | [chờ] | [chờ] |
-| productCatalogCpuThrottle (product-catalog) | – | 2 | 3 | [chờ] | [chờ] |
+| adManualGc (ad) | – | 1 | 1 | 1 | 1 |
+| recommendationScaleZero (recommendation) | – | – | 1 | 1 | 1 |
+| productCatalogCpuThrottle (product-catalog) | – | 2 | 3 | 2 | 2* |
 
 : Bảng 5.10: Hạng của đáp án theo từng ca test3
 
@@ -228,7 +228,16 @@ Nhận xét về baseline trên test3:
 - recommendationScaleZero lặp lại đúng kiểu "service im lặng" mà B1 không thấy; đây là ca v3 được thiết kế để bắt.
 - Ở productCatalogCpuThrottle, cả B1 lẫn B2 đều không xếp product-catalog hạng 1.
 
-[Nhận xét về v3 trên test3: chờ kết quả 11/12.]
+\* Ở lần 2 của ca này, coordinator nhận lỗi JSON từ Groq ba lần liên tiếp (mã `groq_http_400_json_validate_failed`). Phiên chạy không có lượt LLM nào thành công và giữ thứ hạng của B1 (product-catalog hạng 2). Lần chạy không được lặp lại, đúng quy tắc mỗi tập kiểm thử chạy một lần. Token trung bình 18.365 tính cả lần này; bỏ lần này thì khoảng 22.038 token/ca.
+
+Nhận xét về v3 trên test3:
+
+- **Tìm được service im lặng.** v3 xếp recommendation hạng 1 ở cả hai lần chạy, trong khi B1 không đưa service này vào Top-5. Danh sách ứng viên bất thường làm đúng việc nó được thiết kế: đưa service không có span lỗi vào tầm xét của agent.
+- **Ngang B2, chưa vượt rõ.** AC@1 (0,67) và AC@3 (1,00) bằng B2. Avg@5 nhỉnh hơn (0,93 so với 0,87) chỉ vì product-catalog đứng hạng 2 thay vì 3 ở một ca. Với 3 ca, khác biệt này là một bậc hạng, không có ý nghĩa thống kê.
+- **Ổn định giữa hai lần chạy.** Thứ hạng hai lần giống hệt nhau, độ lệch chuẩn bằng 0.
+- **Chi phí cao hơn.** v3 dùng khoảng 2,8 lần token và 5 lần thời gian của B2 (170 giây so với 32 giây mỗi ca).
+- **Lời giải thích chưa theo kịp thứ hạng.** Tỉ lệ đúng loại lỗi của v3 chỉ 0,17 (1/6), thấp hơn B2 (0,67).
+- Ở productCatalogCpuThrottle, frontend vẫn đứng hạng 1 ở cả hai lần: bão hoà CPU ở callee làm caller chậm theo, và v3 chưa tách được hai hiện tượng này.
 
 ## 5.8. Ablation: bỏ validator
 
@@ -261,7 +270,7 @@ Hạn chế: chỉ có một người chấm (chính tác giả), nên không đ
 
 **RQ1: B1 có tốt hơn B0 không? Có, nhưng chỉ với một nhóm lỗi.** Gộp 6 ca test và test2, B1 đạt AC@1 0,50 so với 0,17 của B0; trên test3, 0,33 so với 0,00. Với lỗi lộ thành span lỗi tự sinh, B1 đúng cả 4 ca (2 dev, 2 test): E_own và P_prop tách được service *tạo* lỗi khỏi service *nhận* lỗi lan. Với lỗi không sinh span lỗi ở service gốc (crash, thu nhỏ về 0, khoá cơ sở dữ liệu, bóp CPU), B1 thường xếp bên gọi lên đầu.
 
-**RQ2: Full-Routed có tốt hơn B2 không? Không.** Gộp 6 ca, Full-Routed đạt AC@1 0,33, thấp hơn B2 (0,67) và B1 (0,50), với khoảng 3,3 lần token của B2. Nguyên nhân chính là thiết kế neo giả thuyết vào B1 (mục 5.6.2). [Bổ sung: v3 trên test3 so với B2, chờ kết quả 11/12.]
+**RQ2: Full-Routed có tốt hơn B2 không? Không.** Gộp 6 ca, Full-Routed đạt AC@1 0,33, thấp hơn B2 (0,67) và B1 (0,50), với khoảng 3,3 lần token của B2. Nguyên nhân chính là thiết kế neo giả thuyết vào B1 (mục 5.6.2). Trên test3 (3 ca mới, thu sau khi đóng băng), v3 ngang B2 về AC@1 (0,67) và AC@3 (1,00), Avg@5 nhỉnh hơn (0,93 so với 0,87), nhưng tốn khoảng 2,8 lần token và đúng loại lỗi thấp hơn (0,17 so với 0,67). v3 thu hẹp khoảng cách với B2 nhưng chưa vượt rõ ràng; v1 và v2 không được chạy trên test3.
 
 **RQ3: Báo cáo có bám bằng chứng không? Có, với điều kiện có validator.** Validator gỡ trung bình 46% phát biểu trong bản nháp; báo cáo cuối có Citation 1,00 trên mọi tập. Nhưng "có căn cứ" khác "đúng": chỉ số đúng loại lỗi của Full-Routed chỉ là 0,33 trên 6 ca, và trên test2 báo cáo thường mô tả lỗi tài nguyên như lỗi trả về.
 
