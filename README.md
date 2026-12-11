@@ -147,10 +147,10 @@ Với 6 ca test, các con số trên chỉ mang tính chỉ báo. Bảng đầy 
 
 ## Triển khai lên Kubernetes
 
-Nhánh `deploy/k8s-helm` (chưa merge vào main; đang chạy image `v0.2.0` trên GKE, build từ code có Full-Routed và v2) chứa:
-- Dockerfile cho api/worker và web;
-- Helm chart cho namespace `cloudrca-app`: PostgreSQL có PVC, worker có Role chỉ đọc trong `depgraph-lab`, LLM key lấy từ Secret ngoài Git, NetworkPolicy default-deny;
-- runbook `docs/k8s-runbook.md`.
+Phần triển khai nằm trong `deploy/` và `docs/k8s-runbook.md` (trên GKE đang chạy image `v0.2.0`, build từ code có Full-Routed và v2):
+- `deploy/docker/`: Dockerfile cho api/worker và web;
+- `deploy/helm/cloudrca/`: Helm chart cho namespace `cloudrca-app`: PostgreSQL có PVC, worker có Role chỉ đọc trong `depgraph-lab`, LLM key lấy từ Secret ngoài Git, NetworkPolicy default-deny;
+- `deploy/scripts/`: bật/tắt cụm (`up.ps1`, `down.ps1`), build image, tạo Secret, kiểm RBAC, lưu dữ liệu lên GCS (`storage.ps1`).
 
 Image được build từ code tại thời điểm build. Muốn cập nhật code đang chạy trên cụm, phải build lại image với tag mới rồi chạy `helm upgrade`.
 
