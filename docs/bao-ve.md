@@ -1,6 +1,6 @@
 # Chuẩn bị bảo vệ: dàn ý slide và 15 câu hỏi
 
-Số liệu test3 điền sau eval (đánh dấu `[test3]`).
+Số liệu test3 đã điền (eval ngày 11/12/2026).
 
 ## A. Dàn ý 12 slide (khoảng 12–15 phút)
 
@@ -39,7 +39,7 @@ Số liệu test3 điền sau eval (đánh dấu `[test3]`).
 10. **Phân tích lỗi, sinh ra v3.**
     - Khi service gốc *im lặng* (crash, scale về 0), B1 xếp bên gọi lên đầu, và tác tử chỉ kiểm giả thuyết lấy từ B1.
     - v3 thêm nghi phạm từ bất thường (im lặng, Warning, RAM/CPU, độ trễ tự thân), kiểm mọi giả thuyết, rồi dùng đồ thị để chọn service phía dưới.
-11. **Kết quả test3 (ca mới, sau tag c-freeze).** `[test3]` bảng B0, B1, B2, v3 (trung bình ± độ lệch qua 2 lần chạy).
+11. **Kết quả test3 (ca mới, sau tag c-freeze).** AC@1: B0 0,00 · B1 0,33 · B2 0,67 · v3 0,67 ± 0,00 (2 lần). AC@3: v3 1,00 bằng B2. Token/ca: B2 6.569, v3 18.365.
 12. **Kết luận và giới hạn.**
     - Validator đáng tin: 46% phát biểu nháp bị gỡ.
     - B1 rẻ và mạnh khi có lỗi rõ.
@@ -51,7 +51,7 @@ Số liệu test3 điền sau eval (đánh dấu `[test3]`).
 1. **Sao không dùng luôn B2 (LLM 1 lượt), rẻ hơn và đúng hơn?**
    - B2 đoán đúng service nhưng không đúng loại lỗi (đúng loại lỗi 0,33), và không có cơ chế chặn phát biểu sai.
    - Tác tử có citation 1,00, mỗi kết luận truy được về bằng chứng.
-   - v3 nhắm vào điểm B2 và B1 đều yếu (service im lặng). `[test3]`
+   - v3 nhắm vào điểm B1 yếu (service im lặng): trên test3, v3 xếp recommendation (thu về 0 bản sao) hạng 1 cả hai lần, B1 không có trong Top-5.
 2. **Dữ liệu ít ca thế thì kết luận được gì?** Đây là nghiên cứu khả thi; mọi số liệu ghi rõ n. Tôi giữ kỷ luật (chốt trước, chạy test 1 lần) để kết quả không bị thổi phồng. Mở rộng lên RCAEval/OpenRCA là bước tiếp.
 3. **Có rò đáp án vào LLM không?** Không: đáp án chỉ ở `eval/cases.py`; `scrub_labels` che tên cờ lỗi trong telemetry; có test kiểm.
 4. **LLM có "biết sẵn" OpenTelemetry Demo không?** Có thể biết kiến trúc, nhưng không biết ca nào bị tiêm lỗi gì; mô tả triệu chứng trung tính. Đó là lý do có B2 làm mốc.

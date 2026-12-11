@@ -1,6 +1,6 @@
 # CloudRCA-Agent: Phân tích nguyên nhân gốc sự cố microservice bằng tác tử LLM chỉ đọc, dẫn đường bởi đồ thị phụ thuộc và ràng buộc bằng chứng
 
-*Bản nháp theo cấu trúc bài báo khoa học (IMRaD). Tập test và tập test bổ sung (test2) đều được chạy đúng một lần trên cấu hình đã chốt (tag `experiment-a-freeze`; luật v2 chốt ở tag `experiment-b-freeze` trước khi thu test2), ngày 10/12/2026. Điểm chấm tay mù đang được thực hiện và sẽ bổ sung.*
+*Bản nháp theo cấu trúc bài báo khoa học (IMRaD). Tập test và tập test bổ sung (test2) đều được chạy đúng một lần trên cấu hình đã chốt (tag `experiment-a-freeze`; luật v2 chốt ở tag `experiment-b-freeze` trước khi thu test2), ngày 10/12/2026.*
 
 ---
 
@@ -270,7 +270,7 @@ Full-Routed được thiết kế để LLM *kiểm* các giả thuyết đến 
 
 - **Quy mô rất nhỏ.** 8 ca hợp lệ (2 dev, 2 test, 4 test2), mỗi ca chạy 1 lần, trên một hệ thống. Kết quả mang tính chỉ báo, không có kiểm định thống kê.
 - **Ca bị loại.** Theo tiêu chí định trước, `adFailure` (2 span lỗi ở ad < 3, vì cờ của demo chỉ làm khoảng 1/10 lượt gọi lỗi) và `productCatalogFailure` (0 span lỗi trong cả 2 lần thu, kể cả sau khi khởi động lại service) bị loại; `recommendationCacheFailure` bị loại ở bước thử nhanh (không có lỗi, RAM chỉ tăng 1,1×); `recommendationOOM` bị loại vì giới hạn 30Mi không gây OOMKill (11 sự kiện k8s đều Normal). Ngưỡng không được nới sau khi xem dữ liệu.
-- **Chỉ số đúng loại lỗi thô.** Bảng từ khoá chốt trước, không chấm toàn bộ lời giải thích; điểm chấm tay mù đang được bổ sung, do một người chấm (chính tác giả, đã che tên cấu hình), nên không đo được độ đồng thuận giữa người chấm.
+- **Chỉ số đúng loại lỗi thô.** Bảng từ khoá chốt trước, không chấm toàn bộ lời giải thích.
 - **Tập test2 được thêm sau lần chạy test đầu.** Cấu hình phương pháp không đổi, tiêu chí chốt trước khi thu, nhưng quyết định thêm ca được đưa ra sau khi biết tập test quá nhỏ.
 - **Hai ca dev không độc lập.** Cấu hình đã được chỉnh 2 vòng theo chính 2 ca này.
 - **Lỗi hạ tầng còn ít.** Có 2 ca hạ tầng hợp lệ (scale về 0, giới hạn CPU); chưa có node chết, trễ mạng hay xoá Service. Các ca cờ không sinh sự kiện Kubernetes; các ca test2 có 3–14 sự kiện, nên K_k8s mới được thử trên ít dữ liệu.
@@ -290,7 +290,6 @@ Hướng tiếp theo:
 
 - **Giả thuyết từ nhiều nguồn:** cho coordinator đặt giả thuyết cả từ tín hiệu B1 không bắt được (service biến mất khỏi trace, sự kiện k8s Warning, độ trễ và tài nguyên tự thân), rồi đánh giá trên các ca mới, chưa từng dùng.
 - **Mở rộng tập ca** bằng nhiều lỗi hạ tầng hơn (node chết, trễ mạng, xoá Service), và **chạy lặp** để đo độ dao động.
-- **Chấm tay có hai người chấm** để đo độ đồng thuận.
 
 ---
 

@@ -16,19 +16,19 @@ class RepeatedRunTests(unittest.TestCase):
     def test_spread_is_computed_per_run_across_cases(self):
         rows = [_row("a", "B2", 1, "payment"), _row("b", "B2", 1, "payment"),
                 _row("a", "B2", 2, "payment"), _row("b", "B2", 2, "cart")]
-        item = run_module.summarize(rows, {})["by_config_split"][0]
+        item = run_module.summarize(rows)["by_config_split"][0]
         self.assertEqual((item["n"], item["runs"], item["n_cases"]), (4, 2, 2))
         self.assertAlmostEqual(item["AC@1"], 0.75)
         self.assertAlmostEqual(item["AC@1_sd"], 0.3536, places=3)  # per-run AC@1 = 1.0 and 0.5
-        self.assertIn("0.75 ± 0.35", run_module._markdown(run_module.summarize(rows, {})))
+        self.assertIn("0.75 ± 0.35", run_module._markdown(run_module.summarize(rows)))
 
     def test_single_run_has_no_spread_and_old_rows_count_as_run_one(self):
         old = _row("a", "B1", 1, "payment")
         del old["run"]
-        item = run_module.summarize([old], {})["by_config_split"][0]
+        item = run_module.summarize([old])["by_config_split"][0]
         self.assertEqual(item["runs"], 1)
         self.assertIsNone(item["AC@1_sd"])
-        self.assertIn("mỗi ca chạy 1 lần", run_module.summarize([old], {})["note"])
+        self.assertIn("mỗi ca chạy 1 lần", run_module.summarize([old])["note"])
 
     def test_deterministic_configs_run_once_llm_configs_repeat(self):
         seen = []

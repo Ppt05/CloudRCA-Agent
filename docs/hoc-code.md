@@ -184,7 +184,6 @@ báo cáo = synthesizer(findings) -> validator -> (sửa 1 lần nếu thiếu g
 5. `eval/b2.py`, `run_b2`: baseline LLM 1 lượt (tóm tắt + một lần gọi).
 6. `eval/fault_type.py`, `classify`: bảng từ khoá, cho ra 6 loại lỗi; `fault_type_match`.
 7. `eval/ablation.py`: bỏ validator, so bản nháp với báo cáo cuối (0 token).
-8. `eval/blind.py`: phiếu chấm mù (`export`) và nhập điểm (`import`).
 
 **Giả mã:**
 ```
@@ -231,5 +230,5 @@ muốn chạy code mới: build tag mới -> helm upgrade
 
 **Tự kiểm tra:**
 - *Sửa code xong, cụm có tự cập nhật không?* Không: phải build image tag mới rồi `helm upgrade`.
-- *Agent có quyền sửa gì trong cụm không?* Không: Role trong `deploy/helm/cloudrca/templates/rbac.yaml` chỉ cho `list`; F11 kiểm 17/17 bằng `kubectl auth can-i`.
+- *Agent có quyền sửa gì trong cụm không?* Không: Role của worker (`rbac.workerRules` trong `deploy/helm/cloudrca/values.yaml`) chỉ có get/list/watch, không đọc Secret, không exec; F11 kiểm 17/17 bằng `kubectl auth can-i`.
 - *Tắt cụm có mất báo cáo không?* Không: Postgres nằm trên PVC (F12). Nhưng Jaeger/OpenSearch/Prometheus của demo thì mất dữ liệu cũ.

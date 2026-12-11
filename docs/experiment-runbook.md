@@ -109,33 +109,7 @@ Ghi lại commit hash. Từ đây không sửa `shared/`, `backend/agents.py`, `
 
 Tập test phải chạy cùng cấu hình và cùng `--runs` đã dùng lúc khóa, gồm cả Full-Routed. Chọn phương pháp chính sau khi xem kết quả test là không hợp lệ.
 
-## 3. Chấm điểm cơ chế (B2 và Full-Routed)
-
-Nhãn cơ chế chỉ nằm phía eval (`eval/cases.py`, trường `mechanism`), không có trong công cụ hay prompt của agent. Người chấm đọc `datasets/runs/<ca>/<B2|Full-Routed>-report.json`, tra từng evidence ID được trích trong snapshot, rồi chấm theo rubric:
-
-- **2 — đúng:** `root_cause.service` đúng service gốc **và** `mechanism`/`text` nêu đúng loại cơ chế của nhãn (ví dụ: request bị lỗi/bị từ chối/không kết nối được, khác với chậm hoặc bão hòa CPU/bộ nhớ) **và** ít nhất một evidence ID trích cho root_cause thật sự thể hiện cơ chế đó (span lỗi với thông điệp lỗi, log lỗi, metric tài nguyên tăng ở W so với B).
-- **1 — đúng một phần:** đúng service nhưng cơ chế mơ hồ/sai một nửa, hoặc evidence trích cho root_cause không thể hiện cơ chế; hoặc root_cause sai/null nhưng cơ chế đúng được nêu ở `alternatives`/`summary` kèm evidence đúng.
-- **0 — sai:** root_cause null hoặc sai service, và cơ chế đúng không xuất hiện ở đâu trong báo cáo.
-
-Evidence ID hợp lệ chưa đủ: phải kiểm tra nội dung bằng chứng hỗ trợ đúng điều được khẳng định. Ghi người chấm, ngày và một dòng lý do cho mỗi điểm vào `datasets/results/manual_scores.json` và nhật ký chấm của bạn.
-
-Ghi điểm vào `datasets/results/manual_scores.json` (file cũ có số đứng riêng là điểm của pipeline Full cũ, không còn được tính):
-
-```json
-{"paymentFailure": {"B2": 2, "Full-Routed": 2}, "adHighCpu": {"B2": 0, "Full-Routed": 1}}
-```
-
-Khi chạy với `--runs N`, chấm báo cáo của lần chạy 1 (`<cấu hình>-report.json`); điểm đó áp cho cả nhóm.
-
-Sau đó gộp điểm vào bảng:
-
-```powershell
-.\.venv\Scripts\python.exe -B -m eval.run --summarize-only
-```
-
-Kết quả nằm trong `datasets/results/results.json`, `results.csv` và `summary.md`. Trang `/results` của app đọc `results.json`.
-
-## 4. Độ đo chất lượng báo cáo (chốt trước khi chạy test)
+## 3. Độ đo chất lượng báo cáo (chốt trước khi chạy test)
 
 Tính tự động cho B2 và Full-Routed, không gọi LLM; B0/B1 để trống. `--rescore` tính lại từ `datasets/runs/<ca>/`.
 
@@ -147,7 +121,7 @@ Tính tự động cho B2 và Full-Routed, không gọi LLM; B0/B1 để trống
 | Propagation | Tỉ lệ claim propagation của bản nháp đầu đi theo một cạnh gọi có thật và trích ít nhất 1 span lỗi trong W |
 | AC@1/1K tok | AC@1 của nhóm chia cho (token trung bình / 1000); chỉ mang tính chỉ báo với 6 ca |
 
-## 5. Full-Routed
+## 4. Full-Routed
 
 Full-Routed là phương pháp của đề tài; so sánh với baseline B0, B1 (không LLM) và B2 (một lượt LLM), cùng snapshot và model (`single_groq`). Sau bước lập giả thuyết, một lượt LLM `router` chọn bước tiếp theo: `trace` hoặc `context` trên một giả thuyết, `replan` (tối đa 1 lần) hoặc `synthesize`. Tối đa 6 quyết định; hết ngân sách thì tự chuyển sang tổng hợp. Lựa chọn không hợp lệ hoặc lặp lại thì lấy bước chưa chạy kế tiếp (ghi `router_fallback` vào gaps). Các quyết định nằm ở `budget.router_decisions` trong report. Khi đã có giả thuyết được xác nhận (≥ 2 bằng chứng, ≥ 2 loại nguồn, 1 trong W, không bị bác bỏ), code dừng và tổng hợp ngay, không hỏi router (`router_stopped_confirmed`). Router nhận thêm `error_frontier` và tối đa 3 cạnh có lỗi tăng (`growing_links`) làm gợi ý. Mỗi bước trace gọi `get_neighbors(service)`: các cạnh gọi vào (upstream) và gọi ra (downstream) của service đang xét, kèm số call, số lỗi ở W/B và evidence ID, cạnh có lỗi tăng xếp trước. Bảng kết quả có cột Fallback B1 (tỉ lệ ca Full-Routed không tự kết luận) và AC@1 self (n) (AC@1 trên các ca tự kết luận).
 
@@ -181,8 +155,6 @@ Chi phí: khoảng 140 MB (151 file, 12/2026), dưới 0,01 USD/tháng; versioni
 - Kết luận chỉ mang tính chỉ báo: 6 ca, không kiểm định thống kê. `--runs` chỉ đo độ dao động của LLM trên cùng snapshot, không thay cho việc có thêm ca.
 
 **Thu và chạy test2 (10/12/2026):** cụm bật 21:25Z ngày 9/12, tắt 01:27Z. Đo thử nhanh ca hạ tầng bị bỏ vì khoảng B của phép đo thử rơi vào lúc cụm vừa khởi động; thay vào đó cả 5 ca được thu và tiêu chí đã commit (707f277) quyết định. Hợp lệ: productCatalogLockContention, emailMemoryLeak, adScaleZero, cartCpuThrottle. Loại: recommendationOOM (giới hạn 30Mi không gây OOMKill; 11 sự kiện k8s đều Normal; span 3 so với 22, trên ngưỡng 10%). recommendationCacheFailure đã bị bỏ từ lúc đo thử trước đó. Lần chạy eval đầu tiên quên đặt `CLOUDRCA_ENV_FILE` nên B2/Full-Routed không gọi LLM nào (0 token, 0 lượt); không có đầu ra mô hình nào được xem, nên chạy lại một lần với profile `single_groq`. Đây là lần chạy duy nhất có LLM trên test2.
-
-**Chấm tay mù (10/12/2026):** `python -B -m eval.blind export` tạo `docs/cham-tay/phieu-cham-mu.md` (16 báo cáo B2/Full-Routed của 8 ca, mã R01–R16 xếp ngẫu nhiên, chỉ giữ các trường cả hai cấu hình đều có; các dòng khoảng trống do pipeline sinh ra được ẩn) và `docs/cham-tay/diem.csv`. Khoá mã → (ca, cấu hình) nằm ở `.local/blind-key.json`, ngoài Git; chỉ mở sau khi chấm xong. Chấm xong chạy `python -B -m eval.blind import` rồi `python -B -m eval.run --summarize-only`. Che mù không hoàn hảo: văn bản do chính model viết đôi khi nhắc thuật ngữ của B1 (ví dụ `E_own`), nên có thể đoán được báo cáo của tác tử. Điểm cũ của 2 ca dev (khoá `Full`, chấm không mù) bị thay bằng điểm mù khi import.
 
 **Ablation validator (10/12/2026):** `python -B -m eval.ablation` so bản nháp đầu của synthesizer với báo cáo cuối của Full-Routed đã lưu (8 ca), ghi `datasets/results/ablation.md`/`.json`; không gọi LLM.
 
