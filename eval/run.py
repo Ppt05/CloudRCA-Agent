@@ -21,14 +21,14 @@ from statistics import mean, stdev
 
 from backend.analysis import analyze_input
 from backend.schemas import SnapshotAnalysisInput
-from eval.anchor import anchor_to_b1
+from eval.anchor import anchor_to_b1, v3_rank
 from eval.cases import CASES, FAULT_TYPES
 from eval.fault_type import fault_type_match, v2_root_report
 from eval.metrics import (ac_at_k, accuracy_per_1k_tokens, avg_at_k, citation_validity, claims_removed_rate,
                           hit_rank, propagation_validity, rank_full, root_source_types)
 
 ROOT = Path(__file__).parents[1] / "datasets"
-CONFIGS = ("B0", "B1", "B2", "Full-Routed", "Full-Routed-v2")
+CONFIGS = ("B0", "B1", "B2", "Full-Routed", "Full-Routed-v2", "Full-Routed-v3")
 # Full-Routed-v2 is derived from each Full-Routed session (eval/anchor.py): no extra LLM call or token.
 DERIVED_CONFIGS = {"Full-Routed-v2"}
 # v2 was designed after seeing these cases (paymentUnreachable in particular), so on them v2 is development
@@ -36,7 +36,11 @@ DERIVED_CONFIGS = {"Full-Routed-v2"}
 V2_DEV_CASES = {"paymentFailure", "adHighCpu", "cartFailure", "paymentUnreachable"}
 # Full-Routed is the method: an LLM router picks each step. Baselines: B0, B1 (no LLM) and B2 (one LLM call).
 # No ablation configs (fixed order, no graph leads, no validator) because of the LLM quota; see the runbook.
-AGENT_CONFIGS = {"Full-Routed"}
+AGENT_CONFIGS = {"Full-Routed", "Full-Routed-v3"}
+# Full-Routed-v3 (eval/anchor.py v3_rank, backend/candidates.py) is its own LLM session. It was designed after
+# test2, so every case captured before tag experiment-c-freeze is development data for it ("v3-dev").
+V3_DEV_CASES = {"paymentFailure", "adHighCpu", "cartFailure", "paymentUnreachable", "emailMemoryLeak",
+                "productCatalogLockContention", "adScaleZero", "cartCpuThrottle"}
 EVAL_SESSION_SECONDS = 900
 
 
@@ -128,17 +132,26 @@ def run_case(case: str, configs: list[str], *, settings, root: Path = ROOT, runs
             budget, calls = _llm(settings, log)
             tools = SnapshotTools(correlation, payload, budget, nullcontext, lambda *args: None)
             started = time.monotonic()
-            report = investigate(payload, correlation, calls, tools, lambda *args: None, routed=True)
+            v3 = config == "Full-Routed-v3"
+            report = investigate(payload, correlation, calls, tools, lambda *args: None, routed=True, candidates=v3)
             ranking, fallback = rank_full(report, correlation["b1"]["ranking"])
+            decision = None
+            if v3:
+                ranking, decision = v3_rank([item["service"] for item in correlation["b1"]["ranking"]], report,
+                                            correlation.get("graph", {}).get("edges", []))
+                fallback = False
             draft = _first_draft(log, "synthesizer")
             row(config, ranking, seconds=b1_seconds + time.monotonic() - started, calls=log,
                 validity=citation_validity(draft, registry) if draft else None,
                 partial=report["root_cause"] is None or report.get("incomplete_reason")
                 or report["validation"].get("claims_removed"), fallback=fallback,
                 quality={**report_quality(draft, report, correlation),
-                         "fault_type_match": fault_type_match(report, FAULT_TYPES.get(case))})
+                         "fault_type_match": fault_type_match(
+                             v2_root_report(report, decision["final_root"]) if v3 else report, FAULT_TYPES.get(case))})
+            if v3:
+                rows[-1].update(v3_decision=decision, split="v3-dev" if case in V3_DEV_CASES else spec.split)
             _save_calls(root, case, config, log, report, run)
-            if "Full-Routed-v2" in configs:
+            if "Full-Routed-v2" in configs and not v3:
                 rows.append(derive_v2(rows[-1], [item["service"] for item in correlation["b1"]["ranking"]], report))
         else:
             raise ValueError(f"Unknown config {config}")
@@ -195,7 +208,9 @@ def rescore(rows: list[dict], root: Path = ROOT) -> list[dict]:
         draft = _first_draft(log, "b2" if r["config"] == "B2" else "synthesizer")
         out.append({**r, "citation_validity": citation_validity(draft, correlation["evidence"]) if draft else None,
                     **report_quality(draft, report, correlation),
-                    "fault_type_match": fault_type_match(report, FAULT_TYPES.get(r["case"]))})
+                    "fault_type_match": fault_type_match(
+                        v2_root_report(report, r["v3_decision"]["final_root"]) if r.get("v3_decision") else report,
+                        FAULT_TYPES.get(r["case"]))})
     return out
 
 
@@ -207,15 +222,9 @@ def _save_calls(root: Path, case: str, config: str, log: list[dict], report, run
     (out / f"{config}{suffix}-report.json").write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
 
 
-def _aggregate(rows: list[dict], manual_scores: dict) -> dict:
+def _aggregate(rows: list[dict]) -> dict:
     rankings, truths = [r["ranking"] for r in rows], [r["truth"] for r in rows]
     validity = [r["citation_validity"] for r in rows if r["citation_validity"] is not None]
-    # Manual mechanism scores (0 wrong, 1 partly, 2 right; rubric in docs/experiment-runbook.md):
-    # {"case": {"B2": 2, "Full": 1}}, or a bare number for Full only (older files).
-    def score(r):
-        value = manual_scores.get(r["case"])
-        return value.get(r["config"]) if isinstance(value, dict) else value if r["config"] == "Full" else None
-    mechanism = [score(r) for r in rows if score(r) is not None]
 
     def average(key):
         values = [r[key] for r in rows if r.get(key) is not None]
@@ -228,7 +237,6 @@ def _aggregate(rows: list[dict], manual_scores: dict) -> dict:
             "mean_tokens": round(mean(r["total_tokens"] for r in rows), 1),
             "mean_seconds": round(mean(r["seconds"] for r in rows), 2),
             "partial_rate": sum(bool(r["partial"]) for r in rows) / len(rows),
-            "mechanism_score": round(mean(mechanism), 2) if mechanism else None,
             "claims_removed_rate": average("claims_removed_rate"), "root_source_types": average("root_source_types"),
             "propagation_validity": average("propagation_validity"),
             # Share of reports whose root-cause text names the right kind of fault (eval/fault_type.py).
@@ -261,7 +269,7 @@ def _self_vs_fallback(rows: list[dict]) -> dict:
             "n_self": len(own)}
 
 
-def summarize(rows: list[dict], manual_scores: dict) -> dict:
+def summarize(rows: list[dict]) -> dict:
     """Aggregates use only current rows; rows marked stale (run by an older pipeline) are listed, not counted."""
     stale = [{key: r.get(key) for key in ("case", "config", "split", "stale")} for r in rows if r.get("stale")]
     rows = [r for r in rows if not r.get("stale")]
@@ -269,22 +277,23 @@ def summarize(rows: list[dict], manual_scores: dict) -> dict:
     groups: dict[tuple, list] = {}
     for r in rows:
         groups.setdefault((r["config"], r["split"]), []).append(r)
-    by_split = [{"config": c, "split": s, **_aggregate(g, manual_scores)}
+    by_split = [{"config": c, "split": s, **_aggregate(g)}
                 for (c, s), g in sorted(groups.items(), key=lambda kv: (kv[0][1], order.get(kv[0][0], 9)))]
     groups = {}
     for r in rows:
         if r["split"] == "test":
             groups.setdefault((r["config"], r["difficulty"]), []).append(r)
-    by_difficulty = [{"config": c, "difficulty": d, **_aggregate(g, manual_scores)}
+    by_difficulty = [{"config": c, "difficulty": d, **_aggregate(g)}
                      for (c, d), g in sorted(groups.items(), key=lambda kv: (kv[0][1], order.get(kv[0][0], 9)))]
     cases = {r["case"] for r in rows}
-    dev, test, test2 = (len({r["case"] for r in rows if r["split"] == split}) for split in ("dev", "test", "test2"))
+    dev, test, test2, test3 = (len({r["case"] for r in rows if r["split"] == split})
+                               for split in ("dev", "test", "test2", "test3"))
     most = max((r.get("run", 1) for r in rows), default=1)
     repeat = ("mỗi ca chạy 1 lần" if most == 1 else
               f"cấu hình có LLM chạy tới {most} lần trên cùng snapshot, AC@k ghi trung bình ± độ lệch chuẩn giữa các lần chạy; "
               "B0/B1 tất định nên chạy 1 lần")
     return {"by_config_split": by_split, "by_config_difficulty": by_difficulty, "stale": stale,
-            "note": f"{len(cases)} ca có kết quả hiện hành ({dev} dev, {test} test, {test2} test bổ sung; danh mục có {len(CASES)} ca), "
+            "note": f"{len(cases)} ca có kết quả hiện hành ({dev} dev, {test} test, {test2} test bổ sung, {test3} test3; danh mục có {len(CASES)} ca), "
                     f"{repeat}; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê."}
 
 
@@ -295,9 +304,9 @@ def _markdown(summary: dict) -> str:
              "Root types = số loại dữ liệu dẫn cho nguyên nhân gốc; Propagation = tỉ lệ bước lan truyền khớp cạnh gọi; "
              "Fallback B1 = tỉ lệ ca agent không tự kết luận nên dùng Top-5 của B1; AC@1 self (n) = AC@1 trên các ca agent tự kết luận.", "",
              "n = số dòng (ca × lần chạy); Lần = số lần chạy.", "",
-             "| Cấu hình | Tập | n | Lần | AC@1 | AC@3 | Avg@5 | Citation | Token | Giây | Partial | Cơ chế "
+             "| Cấu hình | Tập | n | Lần | AC@1 | AC@3 | Avg@5 | Citation | Token | Giây | Partial "
              "| Removed | Root types | Propagation | Loại lỗi | AC@1/1K tok | Fallback B1 | AC@1 self (n) |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
 
     def cell(value):
         return "-" if value is None else f"{value:.2f}" if isinstance(value, float) else str(value)
@@ -307,16 +316,15 @@ def _markdown(summary: dict) -> str:
         return f"{item[key]:.2f}" if sd is None else f"{item[key]:.2f} ± {sd:.2f}"
     for item in summary["by_config_split"]:
         lines.append("| {config} | {split} | {n} | {nruns} | {a1} | {a3} | {a5} | {cv} | {mean_tokens} | "
-                     "{mean_seconds} | {partial_rate:.2f} | {ms} | {rm} | {rt} | {pv} | {ft} | {apt} | {fb} | {own} |".format(
+                     "{mean_seconds} | {partial_rate:.2f} | {rm} | {rt} | {pv} | {ft} | {apt} | {fb} | {own} |".format(
                          **item, nruns=item.get("runs", 1), a1=spread(item, "AC@1"), a3=spread(item, "AC@3"),
                          a5=spread(item, "Avg@5"), cv="-" if item["citation_validity"] is None else f"{item['citation_validity']:.2f}",
-                         ms="-" if item["mechanism_score"] is None else item["mechanism_score"],
                          rm=cell(item.get("claims_removed_rate")), rt=cell(item.get("root_source_types")),
                          pv=cell(item.get("propagation_validity")), ft=cell(item.get("fault_type_rate")), apt=cell(item.get("AC@1_per_1k_tokens")),
                          fb=cell(item.get("fallback_rate")),
                          own="-" if item.get("n_self") is None else f"{cell(item.get('AC@1_self'))} ({item['n_self']})"))
     if not summary["by_config_split"]:
-        lines.append("| _chưa có kết quả hiện hành_ |||||||||||||||||||")
+        lines.append("| _chưa có kết quả hiện hành_ ||||||||||||||||||")
     if summary.get("stale"):
         lines += ["", "## Kết quả cũ, không tính vào bảng trên", "",
                   "Các dòng dưới đây chạy bằng pipeline trước khi sửa (token không được ghi, báo cáo luôn partial), "
@@ -329,9 +337,7 @@ def _markdown(summary: dict) -> str:
 
 
 def write_results(rows: list[dict], warnings: list[str], root: Path = ROOT, commit: str = "unknown") -> dict:
-    manual_path = root / "results" / "manual_scores.json"
-    manual = json.loads(manual_path.read_text(encoding="utf-8")) if manual_path.exists() else {}
-    summary = {**summarize(rows, manual), "warnings": warnings}
+    summary = {**summarize(rows), "warnings": warnings}
     out = root / "results"
     out.mkdir(parents=True, exist_ok=True)
     results = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "git_commit": commit,
@@ -357,12 +363,12 @@ def merge_rows(old: list[dict], new: list[dict], *, ran: set[str], skipped: set[
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--split", choices=("dev", "test", "test2", "all"), default="all")
+    parser.add_argument("--split", choices=("dev", "test", "test2", "test3", "all"), default="all")
     # Default = every config: B0, B1, B2 and Full-Routed (the method).
     parser.add_argument("--configs", default=",".join(CONFIGS))
     parser.add_argument("--runs", type=int, default=1, choices=range(1, 6), metavar="1-5",
                         help="repeat B2/Full-Routed this many times on the same snapshot (B0/B1 run once)")
-    parser.add_argument("--summarize-only", action="store_true", help="recompute summary (e.g. after manual scores)")
+    parser.add_argument("--summarize-only", action="store_true", help="recompute the summary from saved rows")
     parser.add_argument("--mark-stale", metavar="CONFIGS", default="",
                         help="mark saved rows of these configs as stale (listed, not aggregated) until they are re-run")
     parser.add_argument("--derive-v2", action="store_true",

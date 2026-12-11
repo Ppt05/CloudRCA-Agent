@@ -5,10 +5,11 @@ from pathlib import Path
 
 
 class CasesTest(unittest.TestCase):
-    def test_cases_have_twelve_with_two_dev_four_test_six_test2(self):
+    def test_cases_have_two_dev_four_test_six_test2_four_test3(self):
         from eval.cases import CASES, FAULT_TYPES
-        self.assertEqual(len(CASES), 12)
-        self.assertEqual([sum(c.split == s for c in CASES.values()) for s in ("dev", "test", "test2")], [2, 4, 6])
+        self.assertEqual(len(CASES), 16)
+        self.assertEqual([sum(c.split == s for c in CASES.values()) for s in ("dev", "test", "test2", "test3")],
+                         [2, 4, 6, 4])
         self.assertEqual(set(FAULT_TYPES), set(CASES))
         self.assertEqual(sorted(k for k, c in CASES.items() if c.split == "dev"), ["adHighCpu", "paymentFailure"])
         self.assertEqual(CASES["paymentUnreachable"].root_service, "checkout")
@@ -280,7 +281,7 @@ class RunnerTest(unittest.TestCase):
                  "hit_rank": 1, "citation_validity": None, "total_tokens": 0, "seconds": 1.0, "partial": False},
                 {"case": "b", "split": "test", "difficulty": "hard", "config": "B1", "ranking": ["y"], "truth": "x",
                  "hit_rank": None, "citation_validity": None, "total_tokens": 0, "seconds": 3.0, "partial": True}]
-        summary = summarize(rows, manual_scores={})
+        summary = summarize(rows)
         top = summary["by_config_split"][0]
         self.assertEqual((top["config"], top["split"], top["n"], top["AC@1"], top["partial_rate"]),
                          ("B1", "test", 2, 0.5, 0.5))
@@ -295,15 +296,6 @@ class RunnerTest(unittest.TestCase):
             write_results([base, {**base, "config": "Full", "llm_fallbacks": 1}], [], root=Path(directory))
             header = (Path(directory) / "results" / "results.csv").read_text(encoding="utf-8").splitlines()[0]
         self.assertTrue(header.endswith("llm_fallbacks"))
-
-    def test_mechanism_scores_per_config_and_legacy_full_only(self):
-        from eval.run import summarize
-        base = {"split": "dev", "difficulty": "easy", "ranking": ["x"], "truth": "x", "hit_rank": 1,
-                "citation_validity": None, "total_tokens": 0, "seconds": 1.0, "partial": False}
-        rows = [{**base, "case": c, "config": g} for c in ("a", "b") for g in ("B2", "Full")]
-        items = {item["config"]: item for item in summarize(rows, {"a": {"B2": 2, "Full": 0}, "b": 1})["by_config_split"]}
-        self.assertEqual(items["B2"]["mechanism_score"], 2)      # "b" scores Full only (legacy int)
-        self.assertEqual(items["Full"]["mechanism_score"], 0.5)
 
 
 class B2Test(unittest.TestCase):

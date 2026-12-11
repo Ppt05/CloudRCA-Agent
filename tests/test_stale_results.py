@@ -14,7 +14,7 @@ def row(config, stale=None):
 
 class StaleTests(unittest.TestCase):
     def test_stale_rows_are_listed_not_counted(self):
-        summary = summarize([row("B1"), row("Full", "chạy bằng pipeline cũ")], {})
+        summary = summarize([row("B1"), row("Full", "chạy bằng pipeline cũ")])
         self.assertEqual([item["config"] for item in summary["by_config_split"]], ["B1"])
         self.assertEqual(summary["stale"][0]["config"], "Full")
         text = _markdown({**summary, "warnings": []})
@@ -22,7 +22,7 @@ class StaleTests(unittest.TestCase):
         self.assertIn("paymentFailure (dev) · Full", text)
 
     def test_no_stale_section_without_stale_rows(self):
-        self.assertNotIn("Kết quả cũ", _markdown({**summarize([row("B1")], {}), "warnings": []}))
+        self.assertNotIn("Kết quả cũ", _markdown({**summarize([row("B1")]), "warnings": []}))
 
 
 if __name__ == "__main__":

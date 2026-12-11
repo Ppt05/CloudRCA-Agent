@@ -50,11 +50,11 @@ class SummaryAndRescoreTests(unittest.TestCase):
         rows = [{**base, "config": "B1", "total_tokens": 0},
                 {**base, "config": "Full-Routed", "total_tokens": 20_000, "claims_removed_rate": 0.25,
                  "root_source_types": 2, "propagation_validity": 1.0}]
-        items = {item["config"]: item for item in summarize(rows, {})["by_config_split"]}
+        items = {item["config"]: item for item in summarize(rows)["by_config_split"]}
         self.assertEqual(items["Full-Routed"]["AC@1_per_1k_tokens"], 0.05)
         self.assertIsNone(items["B1"]["AC@1_per_1k_tokens"])
         self.assertEqual(items["Full-Routed"]["claims_removed_rate"], 0.25)
-        text = _markdown({**summarize(rows, {}), "warnings": []})
+        text = _markdown({**summarize(rows), "warnings": []})
         self.assertIn("AC@1/1K tok", text)
         self.assertIn("| 0.25 | 2 | 1.00 | - | 0.05 |", text)
 
@@ -92,9 +92,9 @@ class SelfVersusFallbackTests(unittest.TestCase):
                 {**base, "case": "b", "config": "Full-Routed", "ranking": ["x"], "full_fallback": True},
                 {**base, "case": "c", "config": "Full-Routed", "ranking": ["y"], "full_fallback": False},
                 {**base, "case": "a", "config": "B1", "ranking": ["x"], "full_fallback": False}]
-        items = {item["config"]: item for item in summarize(rows, {})["by_config_split"]}
+        items = {item["config"]: item for item in summarize(rows)["by_config_split"]}
         self.assertAlmostEqual(items["Full-Routed"]["fallback_rate"], 1 / 3, places=3)
         self.assertEqual((items["Full-Routed"]["AC@1_self"], items["Full-Routed"]["n_self"]), (0.5, 2))
         self.assertIsNone(items["B1"]["AC@1_self"])
-        text = _markdown({**summarize(rows, {}), "warnings": []})
+        text = _markdown({**summarize(rows), "warnings": []})
         self.assertIn("| 0.33 | 0.50 (2) |", text)
