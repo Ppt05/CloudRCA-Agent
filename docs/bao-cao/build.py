@@ -1,4 +1,4 @@
-"""Ghép các chương Markdown trong docs/bao-cao/ thành bao-cao.docx theo định dạng khoá luận.
+"""Ghép các chương Markdown trong docs/bao-cao/ thành bao-cao.docx theo định dạng báo cáo.
 
 Hỗ trợ: tiêu đề #/##/###, đoạn văn, **đậm**, *nghiêng*, `mã`, danh sách - và 1., bảng Markdown
 (chú thích ': Bảng ...' ngay sau bảng, đặt lên trên bảng), hình ![Hình ...](đường dẫn) (chú thích dưới hình),
@@ -163,11 +163,11 @@ def cover(doc, lines):
         if not line.strip():
             continue
         big = line.isupper() and len(line) > 40
-        size = 16 if big else (20 if line.strip() == "KHOÁ LUẬN TỐT NGHIỆP" else 14)
+        size = 16 if big else (20 if "TỐT NGHIỆP" in line else 14)
         if i < 2:
             size = 14
-        run = p.add_run(line.strip()); set_font(run, size, bold=(big or i < 2 or "KHOÁ LUẬN" in line))
-        if big or "KHOÁ LUẬN" in line:
+        run = p.add_run(line.strip()); set_font(run, size, bold=(big or i < 2 or "TỐT NGHIỆP" in line))
+        if big or "TỐT NGHIỆP" in line:
             p.paragraph_format.space_before = Pt(36)
     page_break(doc)
 

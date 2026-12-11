@@ -4,13 +4,17 @@
 
 ### 5.1.1. Nguyên tắc
 
-Vì số ca có thể thu được bị giới hạn bởi thời gian chạy cụm và quota LLM, khoá luận đặt trọng tâm vào việc **không để kết quả bị thổi phồng**. Năm nguyên tắc được áp dụng xuyên suốt:
+Vì số ca có thể thu được bị giới hạn bởi thời gian chạy cụm và quota LLM, đề tài đặt trọng tâm vào việc **không để kết quả bị thổi phồng**. Năm nguyên tắc được áp dụng xuyên suốt:
 
 1. **Tách dữ liệu phát triển và kiểm thử.** Prompt, luật và ngưỡng chỉ được chỉnh trên tập phát triển (dev).
 2. **Chốt tiêu chí hợp lệ trước khi thu.** Mỗi ca có một điều kiện "lỗi thực sự xuất hiện trong dữ liệu", được commit vào Git trước khi gây lỗi. Ca không đạt thì bị loại; ngưỡng không được nới sau khi xem dữ liệu.
 3. **Đóng băng cấu hình bằng tag Git** trước khi thu và chạy tập kiểm thử: `experiment-a-freeze` (phương pháp gốc), `experiment-b-freeze` (luật v2, trước test2), `experiment-c-freeze` (v3, trước test3).
 4. **Mỗi tập kiểm thử chỉ chạy một lần** với cấu hình đã chốt.
 5. **Báo cáo mọi kết quả**, kể cả kết quả thua và các ca bị loại.
+
+Hình 5.1 tóm tắt thứ tự tám mốc của thực nghiệm: mỗi lần đóng băng (cam) luôn đứng trước tập kiểm thử dùng nó (xanh lá).
+
+![Hình 5.1: Dòng thời gian thực nghiệm, từ hiệu chỉnh v1 trên dev tới test3](hinh/dong-thoi-gian.png)
 
 ### 5.1.2. Gây lỗi
 
@@ -180,14 +184,14 @@ B1 dựa vào *cấu trúc*: lỗi tự sinh ở checkout, không có con lỗi,
 
 Trên test2, vấn đề ngược lại: B1 sai ở 3/4 ca vì service gốc không tự sinh span lỗi (crash, biến mất, khoá cơ sở dữ liệu), và agent đồng ý với B1 ở cả 4 ca. Nguyên nhân là coordinator đặt giả thuyết từ Top-5 của B1. Khi đáp án không nằm trong Top-5 (emailMemoryLeak, adScaleZero), agent không bao giờ kiểm service gốc. B2 không bị neo như vậy: nó đọc thẳng bản tóm tắt và nhận ra email, product-catalog nhờ thông điệp log và độ trễ.
 
-Hai nhóm lỗi cho hai bức tranh ngược nhau (Hình 5.1):
+Hai nhóm lỗi cho hai bức tranh ngược nhau (Hình 5.2):
 
 - **Lỗi trả về / kết nối** (dev, test): B1 đúng 4/4; LLM có lúc nhầm bên gọi với bên bị gọi.
 - **Lỗi tài nguyên / service biến mất / độ trễ** (test2): B1 đúng 1/4; B2 đúng 3/4.
 
 Full-Routed được thiết kế để LLM *kiểm* giả thuyết đến từ B1, nên nó mạnh đúng chỗ B1 mạnh và yếu đúng chỗ B1 yếu. Luật v2 ("tin B1") không chữa được điểm mù này.
 
-![Hình 5.1: AC@1 theo tập kiểm thử (cột trống là 0 hoặc chưa chạy)](hinh/ac1.png)
+![Hình 5.2: AC@1 và AC@3 theo cấu hình: gộp 6 ca test + test2, và test3 (v3 là trung bình 2 lần chạy)](hinh/ket-qua.png)
 
 ## 5.7. Full-Routed-v3
 
@@ -258,13 +262,13 @@ Ba nhận xét:
 2. **Gần một nửa phát biểu bị gỡ**, và mọi báo cáo đều có ít nhất một phát biểu bị gỡ. Không có validator, người đọc sẽ nhận các chuỗi lan truyền nghe hợp lý nhưng sai.
 3. **AC@1 của bản nháp cao hơn chỉ nhờ rơi về B1.** Ở 3/8 ca bản nháp không nêu nguyên nhân gốc nên thứ hạng lấy từ B1. Bước kiểm buộc nêu gốc cho giả thuyết đã xác nhận; lượt sửa làm đúng ở 2 ca (paymentFailure, cartCpuThrottle) và sai ở paymentUnreachable.
 
-## 5.9. Chấm tay mù
+## 5.9. Thảo luận: vì sao B2 mạnh trên dữ liệu này
 
-Để đánh giá chất lượng lời giải thích vượt ra ngoài chỉ số từ khoá, báo cáo của B2 và Full-Routed được trộn và che tên cấu hình (`eval/blind.py`). Các dấu hiệu lộ cấu hình (ví dụ khoảng trống dữ liệu do router sinh ra) được lọc. Người chấm cho điểm từng báo cáo về độ đúng cơ chế, độ đầy đủ và khả năng hành động.
+B2 cũng đưa ra được nguyên nhân gốc, và trên test3 còn nêu đúng loại lỗi nhiều hơn v3 (0,67 so với 0,17). Cần nhìn đúng vị trí của nó trong hệ thống:
 
-[Kết quả chấm tay: chờ tác giả hoàn tất phiếu chấm `docs/cham-tay/phieu-cham-mu.md`.]
-
-Hạn chế: chỉ có một người chấm (chính tác giả), nên không đo được độ đồng thuận giữa người chấm; văn bản của mô hình đôi khi nhắc tên thành phần B1 (như E_own), có thể làm lộ cấu hình.
+- **B2 đứng trên phần tất định của đề tài.** Bản tóm tắt mà B2 đọc do bước thu và tóm tắt tạo ra: snapshot đóng băng, evidence ID, cạnh gọi, so sánh W với B. Trích dẫn của B2 cũng được Validator kiểm. B2 không phải "hỏi LLM là xong", mà là cách dùng LLM đơn giản nhất trên cùng nền dữ liệu.
+- **Hệ thống đích nhỏ.** OpenTelemetry Demo có khoảng 15 service; bản tóm tắt của B2 (tối đa 20 span lỗi, 20 mẫu log, mọi cạnh gọi, CPU/bộ nhớ từng service) chứa gần hết thông tin cần cho một ca. Khi đó một lượt LLM đã đủ, và các bước điều tra thêm của agent chủ yếu tốn token.
+- **Giới hạn 20 span và 20 mẫu log là điểm yếu tiềm tàng của B2.** Với hệ thống hàng trăm service, bản tóm tắt cố định không thể chứa hết; agent có thể tra thêm bằng công cụ khi cần. Đây là *lập luận*, chưa được kiểm chứng bằng số liệu trong báo cáo, và được đưa vào hướng phát triển (mục 6.3).
 
 ## 5.10. Trả lời các câu hỏi nghiên cứu
 

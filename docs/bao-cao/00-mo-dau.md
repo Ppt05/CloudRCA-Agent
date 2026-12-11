@@ -2,12 +2,12 @@
 [TÊN TRƯỜNG]
 [TÊN KHOA]
 
-KHOÁ LUẬN TỐT NGHIỆP
+BÁO CÁO THỰC TẬP TỐT NGHIỆP
 
-CLOUDRCA-AGENT: PHÂN TÍCH NGUYÊN NHÂN GỐC SỰ CỐ MICROSERVICE BẰNG AGENT LLM CHỈ ĐỌC, DẪN ĐƯỜNG BỞI ĐỒ THỊ PHỤ THUỘC VÀ RÀNG BUỘC BẰNG CHỨNG
+PHÂN TÍCH NGUYÊN NHÂN GỐC SỰ CỐ (ROOT CAUSE ANALYSIS) BẰNG HỆ MULTI-AGENT LLM CHO ỨNG DỤNG MICROSERVICES TRÊN GOOGLE KUBERNETES ENGINE
 
-Sinh viên thực hiện: [Họ và tên]
-Mã số sinh viên: [MSSV]
+Sinh viên thực hiện: Phạm Phương Thảo
+Mã số sinh viên: 23020645
 Giảng viên hướng dẫn: [Học hàm, học vị, họ và tên]
 Ngành: [Tên ngành]
 
@@ -16,9 +16,9 @@ Ngành: [Tên ngành]
 
 # LỜI CAM ĐOAN {-}
 
-Tôi xin cam đoan khoá luận "CloudRCA-Agent: Phân tích nguyên nhân gốc sự cố microservice bằng agent LLM chỉ đọc, dẫn đường bởi đồ thị phụ thuộc và ràng buộc bằng chứng" là kết quả nghiên cứu của tôi dưới sự hướng dẫn của [GVHD]. Các số liệu và kết quả trong khoá luận được tạo ra từ hệ thống và các lần chạy thực nghiệm do tôi thực hiện; mã nguồn, dữ liệu đã đóng băng và nhật ký chạy được lưu trong kho mã của đề tài để có thể kiểm tra lại. Các tài liệu tham khảo được trích dẫn đầy đủ.
+Tôi xin cam đoan báo cáo thực tập tốt nghiệp "Phân tích nguyên nhân gốc sự cố (Root Cause Analysis) bằng hệ multi-agent LLM cho ứng dụng microservices trên Google Kubernetes Engine" là kết quả nghiên cứu của tôi dưới sự hướng dẫn của [GVHD]. Các số liệu và kết quả trong báo cáo được tạo ra từ hệ thống và các lần chạy thực nghiệm do tôi thực hiện; mã nguồn, dữ liệu đã đóng băng và nhật ký chạy được lưu trong kho mã của đề tài để có thể kiểm tra lại. Các tài liệu tham khảo được trích dẫn đầy đủ.
 
-**Khai báo sử dụng công cụ AI.** Trong quá trình thực hiện, tôi có sử dụng trợ lý AI (Claude, Anthropic) để hỗ trợ lập trình, rà soát mã, soạn thảo và biên tập văn bản. Tôi chịu trách nhiệm về thiết kế hệ thống, quyết định thực nghiệm, việc kiểm tra kết quả và toàn bộ nội dung khoá luận. Mô hình LLM được đánh giá trong đề tài (gpt-oss-120b qua Groq) là đối tượng nghiên cứu, khác với công cụ hỗ trợ nêu trên.
+**Khai báo sử dụng công cụ AI.** Trong quá trình thực hiện, tôi có sử dụng trợ lý AI (Claude, Anthropic) để hỗ trợ lập trình, rà soát mã, soạn thảo và biên tập văn bản. Tôi chịu trách nhiệm về thiết kế hệ thống, quyết định thực nghiệm, việc kiểm tra kết quả và toàn bộ nội dung báo cáo. Mô hình LLM được đánh giá trong đề tài (gpt-oss-120b qua Groq) là đối tượng nghiên cứu, khác với công cụ hỗ trợ nêu trên.
 
 [Thành phố], ngày ... tháng ... năm 2026
 
@@ -34,7 +34,7 @@ Sinh viên thực hiện
 
 Khi một hệ thống microservice gặp sự cố, lỗi lan theo các lời gọi giữa các service, và service báo nhiều lỗi nhất thường không phải là nơi lỗi bắt đầu. Kỹ sư vận hành phải đối chiếu trace phân tán, log, metric và sự kiện Kubernetes trong thời gian ngắn. Mô hình ngôn ngữ lớn (LLM) có thể viết lời giải thích tự nhiên, nhưng dễ đưa ra kết luận nghe hợp lý mà không có căn cứ.
 
-Khoá luận xây dựng **CloudRCA-Agent**, một hệ thống phân tích nguyên nhân gốc (RCA) chạy trên Google Kubernetes Engine, gồm bốn thành phần: (1) bộ thu đóng băng dữ liệu sự cố thành *snapshot* đã che nhãn, mỗi quan sát mang một mã bằng chứng (evidence ID); (2) heuristic xếp hạng tất định B1 trên đồ thị gọi; (3) hệ multi-agent (đa tác tử) LLM chỉ đọc có bộ định tuyến (Full-Routed) dùng B1 và các manh mối đồ thị để chọn bước điều tra; (4) validator tất định gỡ mọi phát biểu không có bằng chứng hợp lệ. Ứng dụng được triển khai bằng Helm với quyền Kubernetes chỉ đọc (kiểm 17/17 quyền bị từ chối) và NetworkPolicy chặn mặc định.
+Đề tài xây dựng **CloudRCA-Agent**, một hệ thống phân tích nguyên nhân gốc (RCA) chạy trên Google Kubernetes Engine, gồm bốn thành phần: (1) bộ thu đóng băng dữ liệu sự cố thành *snapshot* đã che nhãn, mỗi quan sát mang một mã bằng chứng (evidence ID); (2) heuristic xếp hạng tất định B1 trên đồ thị gọi; (3) hệ multi-agent (đa tác tử) LLM chỉ đọc có bộ định tuyến (Full-Routed) dùng B1 và các manh mối đồ thị để chọn bước điều tra; (4) validator tất định gỡ mọi phát biểu không có bằng chứng hợp lệ. Ứng dụng được triển khai bằng Helm với quyền Kubernetes chỉ đọc (17/17 trường hợp kiểm quyền đúng kỳ vọng) và NetworkPolicy chặn mặc định.
 
 Hệ thống được đánh giá trên OpenTelemetry Demo với sự cố được gây có kiểm soát, theo quy trình chặt: tách tập phát triển và tập kiểm thử, tiêu chí hợp lệ của dữ liệu được chốt trước khi thu, cấu hình được đóng băng bằng tag Git trước khi chạy kiểm thử, và mỗi tập kiểm thử chỉ chạy một lần. Trên 6 ca kiểm thử hợp lệ đầu tiên, AC@1 của LLM một lượt (B2) là 0,67, của B1 là 0,50, của Full-Routed là 0,33 và của đếm span lỗi (B0) là 0,17. Validator gỡ trung bình 46% phát biểu trong bản nháp của agent; báo cáo cuối có tỉ lệ trích dẫn hợp lệ 1,00. Phân tích lỗi cho thấy agent bị neo vào danh sách của B1 nên thừa hưởng điểm mù của B1 với các service "im lặng" (crash, scale về 0) và lỗi tài nguyên. Từ đó phiên bản Full-Routed-v3 bổ sung các nghi phạm từ tín hiệu bất thường mà B1 bỏ sót, được đóng băng trước khi thu tập kiểm thử thứ ba (test3, 3 ca hợp lệ). Trên tập test3 thu sau khi đóng băng, v3 đạt AC@1 0,67 và AC@3 1,00 ở cả hai lần chạy, ngang B2, và tìm đúng service im lặng mà B1 bỏ sót, với chi phí khoảng 2,8 lần token của B2.
 

@@ -11,6 +11,12 @@ Toàn bộ thực nghiệm và ứng dụng chạy trên một cụm **GKE Stand
 
 : Bảng 4.1: Hai namespace trên cụm
 
+Hình 4.1 vẽ hệ thống đích đúng như nó chạy trong `depgraph-lab`. Danh sách thành phần lấy từ dữ liệu đã thu chứ không theo tài liệu của demo: các container có metric CPU/bộ nhớ trong Prometheus là ad, cart, checkout, currency, email, frontend, frontend-proxy (Envoy), image-provider, load-generator, payment, product-catalog, quote, recommendation, shipping, flagd, flagd-ui, kafka, valkey-cart, astronomy-db (PostgreSQL của product-catalog), OpenTelemetry Collector, opamp-server, Jaeger, Prometheus, OpenSearch và Grafana. Các cạnh là quan hệ cha–con giữa span của hai service khác nhau, đếm trên 11 snapshot hợp lệ; độ dày tỉ lệ với số span. Kafka chỉ xuất hiện trong log và metric, không có span cha–con nào nối tới nó; valkey-cart và astronomy-db là kho dữ liệu, không phải service trong Jaeger, nên được vẽ nét đứt. Kho mã không lưu phiên bản chart của demo, nên đề tài không nêu số phiên bản.
+
+![Hình 4.1: OpenTelemetry Demo trên GKE và đường đọc telemetry của CloudRCA](hinh/otel-demo.png)
+
+CloudRCA chỉ đọc bốn nguồn: trace qua HTTP API của Jaeger (`/api/services`, `/api/traces`), log qua `_search` trên chỉ mục `otel-logs-*` của OpenSearch, metric CPU và bộ nhớ qua `query_range` của Prometheus, và sự kiện qua `kubectl get events` trong namespace đích.
+
 Việc tách namespace giúp áp quyền tối thiểu: ứng dụng CloudRCA chỉ được *đọc* một số loại tài nguyên trong namespace của hệ thống đích, không bao giờ được ghi.
 
 ## 4.2. Đóng gói container
@@ -45,6 +51,10 @@ Các thành phần trong chart:
 | `public.yaml` | (Tuỳ chọn) địa chỉ HTTPS công khai cho web |
 
 : Bảng 4.2: Các thành phần của Helm chart
+
+Hình 4.2 cho thấy các thành phần này trong cụm cùng các luồng mạng được phép.
+
+![Hình 4.2: Triển khai CloudRCA-Agent trên GKE](hinh/trien-khai.png)
 
 Trong cụm, worker đọc trực tiếp các kho telemetry qua DNS nội bộ (ví dụ `http://jaeger.depgraph-lab.svc.cluster.local:16686`), thay cho các đường hầm port-forward dùng khi chạy trên máy cá nhân. Nhờ đó cùng một mã nguồn chạy được cả cục bộ lẫn trong cụm, chỉ khác cấu hình.
 

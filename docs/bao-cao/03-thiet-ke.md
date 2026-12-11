@@ -23,9 +23,19 @@ Từ các mục tiêu ở Chương 1, hệ thống cần thoả các yêu cầu 
 
 ## 3.2. Kiến trúc tổng thể
 
-Hình 3.1 trình bày kiến trúc tổng thể. Hệ thống đích (OpenTelemetry Demo) ghi telemetry vào ba kho Jaeger, OpenSearch, Prometheus; Kubernetes giữ sự kiện. Bộ thu đọc các kho này (chỉ đọc) trong hai cửa sổ thời gian, chuẩn hoá và đóng băng thành snapshot. Phần phân tích tất định dựng đồ thị gọi, tính B0, B1, manh mối đồ thị và (ở v3) các ứng viên bất thường. Agent LLM nhận bản tổng quan, điều tra qua công cụ chỉ đọc trên snapshot và viết bản nháp báo cáo; validator kiểm bản nháp trước khi lưu.
+Hình 3.1 là sơ đồ tổng thể, chia thành năm vùng. Viền xám nét đứt là phần kế thừa, viền cam là phần đề tài xây dựng.
 
-![Hình 3.1: Kiến trúc tổng thể của CloudRCA-Agent](hinh/kien-truc.png)
+- **Vùng ① – hệ bị quan sát:** OpenTelemetry Demo trên GKE với 13 dịch vụ ứng dụng, bộ sinh tải load-generator, và flagd giữ các cờ lỗi do người thực nghiệm bật.
+- **Vùng ② – thu thập telemetry:** OpenTelemetry Collector nhận dữ liệu từ mọi dịch vụ và ghi trace vào Jaeger, log vào OpenSearch, metric vào Prometheus; Kubernetes API giữ sự kiện.
+- **Vùng ③ – worker của CloudRCA-Agent:** (1) thu và tóm tắt, chỉ đọc từ vùng ②; (2) xếp hạng tất định B1 cùng ứng viên bất thường của v3, song song với B2 (một lượt LLM) dùng làm baseline; (3) hệ multi-agent; (4) Validator, với dự phòng B1. Groq API nằm ngoài cụm.
+- **Vùng ④ – lưu trữ và hiển thị:** PostgreSQL, API và web cho kỹ sư vận hành.
+- **Vùng ⑤ – thực nghiệm offline:** snapshot đóng băng được dùng để chạy mọi cấu hình, lưu và phát lại lượt gọi LLM, rồi tính chỉ số cho các tập dev, test, test2, test3.
+
+![Hình 3.1: Sơ đồ tổng thể của CloudRCA-Agent](hinh/tong-the.png)
+
+Hình 3.2 mô tả luồng xử lý một ca qua sáu bước, từ lúc tạo sự cố tới lúc lưu báo cáo, cùng hai cửa sổ thời gian mà bước thu dữ liệu đọc.
+
+![Hình 3.2: Luồng xử lý một ca và hai cửa sổ thời gian](hinh/luong-ca.png)
 
 Về mặt mã nguồn, hệ thống gồm các phần:
 
@@ -34,7 +44,7 @@ Về mặt mã nguồn, hệ thống gồm các phần:
 | `shared/` | Lõi tất định dùng chung: thu và chuẩn hoá telemetry (`capture.py`), che dữ liệu nhạy cảm (`redaction.py`), dựng đồ thị (`service_graph.py`), thống kê trace và B0 (`trace_stats.py`), tương quan và self-time (`correlation.py`), B1 (`b1.py`) |
 | `backend/` | API FastAPI (`app.py`), worker (`worker.py`), agent (`agents.py`), ứng viên bất thường (`candidates.py`), lớp gọi LLM và ngân sách (`llm.py`), cơ sở dữ liệu (`database.py`) |
 | `frontend/` | Giao diện web Next.js: trang điều tra và trang kết quả thực nghiệm |
-| `eval/` | Định nghĩa ca và đáp án (`cases.py`), chạy đánh giá (`run.py`), chỉ số (`metrics.py`), B2 (`b2.py`), luật v2/v3 (`anchor.py`), loại lỗi (`fault_type.py`), ablation, chấm mù |
+| `eval/` | Định nghĩa ca và đáp án (`cases.py`), chạy đánh giá (`run.py`), chỉ số (`metrics.py`), B2 (`b2.py`), luật v2/v3 (`anchor.py`), loại lỗi (`fault_type.py`), ablation |
 | `scripts/experiment/` | Gây lỗi bằng cờ (`inject.py`) và kubectl (`infra.py`), xuất và kiểm hợp lệ snapshot (`export.py`) |
 | `deploy/` | Dockerfile, Helm chart, script triển khai lên GKE |
 
@@ -44,14 +54,13 @@ Về mặt mã nguồn, hệ thống gồm các phần:
 
 ### 3.3.1. Cửa sổ thời gian
 
-Mỗi sự cố có thời điểm bật lỗi *T*. Hệ thống dùng hai cửa sổ (Hình 3.2):
+Mỗi sự cố có thời điểm bật lỗi *T*. Hệ thống dùng hai cửa sổ (phần dưới của Hình 3.2):
 
 - **Cửa sổ sự cố W = [T, T + 10 phút):** dữ liệu lúc có lỗi.
 - **Baseline B = [T − 20, T − 10 phút):** dữ liệu lúc bình thường, dùng để so sánh.
 
 Khoảng đệm 10 phút giữa B và W tránh trường hợp B chứa dư âm của các thay đổi trước sự cố. Mọi chỉ số "tăng" trong hệ thống đều là tăng so với B.
 
-![Hình 3.2: Cửa sổ sự cố W và baseline B](hinh/cua-so.png)
 
 ### 3.3.2. Thu và chuẩn hoá
 
@@ -126,6 +135,10 @@ Mỗi cột được chuẩn hoá bằng cách chia cho giá trị lớn nhất 
 
 trong đó **P_prop** là tỉ lệ span lỗi trong W có span con trực tiếp lỗi *ở service khác*. P_prop cao nghĩa là lỗi của service này phần lớn đi kèm lỗi của callee, tức nó có vẻ chỉ *chịu* lỗi lan, nên điểm bị giảm. Trọng số bằng nhau 0,2 và hệ số λ = 0,5 được chốt từ kế hoạch ban đầu và không được hiệu chỉnh.
 
+Hình 3.3 minh hoạ hệ số này trên đồ thị gọi: khi product-catalog tự sinh lỗi, frontend, checkout và recommendation đều có span lỗi, nhưng các span đó có con lỗi ở product-catalog nên P_prop gần 1 và điểm của chúng chỉ còn khoảng một nửa.
+
+![Hình 3.3: Minh hoạ B1 trừ điểm lỗi lan truyền trên đồ thị gọi](hinh/b1-do-thi.png)
+
 Hai quy ước quan trọng:
 
 - **Thiếu dữ liệu không bằng 0.** Một thành phần không tính được (ví dụ service không có span nào trong W) được ghi null kèm lý do, không bị coi là 0 và không chia lại trọng số cho các thành phần còn lại.
@@ -152,9 +165,9 @@ B2 (`eval/b2.py`) gọi LLM **một lần** trên một bản tóm tắt telemet
 
 ## 3.6. Agent Full-Routed
 
-Hình 3.3 mô tả luồng điều tra của agent Full-Routed (hàm `investigate` trong `backend/agents.py`).
+Hình 3.4 mô tả luồng điều tra của hệ multi-agent Full-Routed và các điểm v3 thay đổi (hàm `investigate` trong `backend/agents.py`).
 
-![Hình 3.3: Luồng điều tra của agent Full-Routed](hinh/luong-tac-tu.png)
+![Hình 3.4: Luồng điều tra của hệ multi-agent Full-Routed và v3](hinh/luong-agent.png)
 
 ### 3.6.1. Công cụ chỉ đọc
 
@@ -200,11 +213,15 @@ Báo cáo gồm các trường: `root_cause` (service, cơ chế, mô tả, đ�
 
 ## 3.7. Validator tất định
 
-Validator (`validate_report`) chạy sau synthesizer và gỡ khỏi báo cáo:
+Validator (`validate_report` trong `backend/agents.py`) chạy sau synthesizer. Nó tách báo cáo thành các khẳng định (tóm tắt, nguyên nhân gốc, từng bước lan truyền, giả thuyết thay thế, các phát biểu) và cho mỗi khẳng định qua ba câu hỏi (Hình 3.5):
 
-1. phát biểu có evidence ID không tồn tại trong snapshot, hoặc nằm ngoài W (với phát biểu về sự cố);
-2. phát biểu dẫn metric nhưng giá trị không cao hơn đỉnh của baseline (`_metric_not_elevated`), tức "CPU tăng" mà thực ra không tăng;
-3. bước lan truyền khi không có span lỗi trong W cho bước đó, hoặc không có cạnh gọi quan sát được giữa hai service được dẫn (`_propagation_problem`).
+1. **Có trích dẫn không?** Khẳng định bắt buộc phải có ít nhất một evidence ID.
+2. **ID có thật không?** Mọi ID phải có trong sổ bằng chứng của snapshot và thuộc W hoặc B.
+3. **Đúng đối tượng không?** Service được nêu phải tồn tại; nguyên nhân gốc phải có ít nhất một bằng chứng trong W; trích dẫn metric phải có giá trị cao hơn đỉnh của baseline (`_metric_not_elevated`), tức "CPU tăng" mà thực ra không tăng thì bị gỡ; bước lan truyền phải có span lỗi trong W và cạnh gọi quan sát được giữa hai service (`_propagation_problem`).
+
+Khẳng định không qua được câu nào thì bị xoá và lý do được ghi lại. Nếu sau đó báo cáo mất nguyên nhân gốc, synthesizer được sửa một lần; vẫn không có thì dùng dự phòng B1 (mục 3.6.4).
+
+![Hình 3.5: Luồng kiểm tra của Validator](hinh/validator.png)
 
 Validator không dùng LLM, nên không thể bị thuyết phục bởi lời lẽ của LLM. Nó chỉ đảm bảo phát biểu có bằng chứng và chuỗi lan truyền *không mâu thuẫn* với đồ thị quan sát được; nó không chứng minh quan hệ nhân quả.
 
