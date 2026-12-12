@@ -53,6 +53,13 @@ class InfraScriptTests(unittest.TestCase):
         self.assertEqual(patch[0], {"op": "replace", "path": "/spec/replicas", "value": 1})
         self.assertEqual(patch[1]["path"], "/spec/template/spec/containers/1/resources")
 
+    def test_deny_policy_selects_pods_without_ingress_rules(self):
+        from scripts.experiment.infra import deny_policy
+        policy = deny_policy("ad", {"app.kubernetes.io/name": "ad"})
+        self.assertEqual(policy["spec"]["policyTypes"], ["Ingress"])
+        self.assertNotIn("ingress", policy["spec"])
+        self.assertEqual(policy["spec"]["podSelector"]["matchLabels"], {"app.kubernetes.io/name": "ad"})
+
 
 if __name__ == "__main__":
     unittest.main()
