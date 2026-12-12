@@ -108,7 +108,7 @@ trình duyệt ── kubectl port-forward ──> cloudrca-web:3000 ──> clo
    kubectl -n cloudrca-app rollout restart deployment/cloudrca-worker
    ```
 
-3. Mở http://localhost:3000. Port-forward phải dùng cổng 3000 (hoặc 127.0.0.1:3000) vì API chỉ nhận yêu cầu ghi từ origin đó; nếu demo local đang chạy cổng 3000 thì dừng nó trước (`python -m scripts.demo --stop`).
+3. Mở http://localhost:3000. Port-forward phải dùng cổng 3000 (hoặc 127.0.0.1:3000) vì API chỉ nhận yêu cầu ghi từ origin đó; nếu demo local đang chạy cổng 3000 thì dừng nó trước (Ctrl+C ở cửa sổ đang chạy demo).
 
 ### Đăng nhập
 
@@ -190,7 +190,7 @@ Requests: PostgreSQL 50m/128Mi, API 50m/192Mi, worker 100m/256Mi, web 50m/128Mi,
 - NetworkPolicy không lọc theo tên miền, nên worker được ra Internet ở TCP 443 (trừ dải private) thay vì chỉ ba hostname LLM. Muốn chặn theo tên miền cần FQDN Network Policy của GKE Dataplane V2 hoặc egress proxy; chưa làm.
 - Tên release phải là `cloudrca`: image web ghi sẵn `http://cloudrca-api:8000` lúc build (Next.js tạo rewrite `/api` khi build).
 - Image web khoảng 1 GB vì giữ nguyên `node_modules` production; có thể giảm bằng `output: 'standalone'` trong `next.config.mjs`, chưa đổi để không ảnh hưởng demo local.
-- Trang `/results` trong cụm báo chưa có kết quả, vì file kết quả thực nghiệm không đóng vào image.
+- Từ image `v0.2.0`, `build-push.ps1 -Datasets <thư mục datasets>` đóng snapshot các ca (request.json, manifest.json) và `results.json` vào image api/worker, nên giao diện trong cụm có các ca thật và trang `/results`; `labels\` không bao giờ vào image. Image `v0.1.0` không có hai thứ này.
 - Dòng "configuration" trong `/api/health` báo `*_api_key_present: false` vì chỉ worker giữ khóa LLM; đây là chủ ý.
 
 ## Kết quả triển khai 08/12/2026
