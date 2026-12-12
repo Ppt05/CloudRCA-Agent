@@ -7,9 +7,9 @@ from pathlib import Path
 class CasesTest(unittest.TestCase):
     def test_cases_have_two_dev_four_test_six_test2_four_test3(self):
         from eval.cases import CASES, FAULT_TYPES
-        self.assertEqual(len(CASES), 16)
-        self.assertEqual([sum(c.split == s for c in CASES.values()) for s in ("dev", "test", "test2", "test3")],
-                         [2, 4, 6, 4])
+        self.assertEqual(len(CASES), 20)
+        self.assertEqual([sum(c.split == s for c in CASES.values()) for s in ("dev", "test", "test2", "test3", "test4")],
+                         [2, 4, 6, 4, 4])
         self.assertEqual(set(FAULT_TYPES), set(CASES))
         self.assertEqual(sorted(k for k, c in CASES.items() if c.split == "dev"), ["adHighCpu", "paymentFailure"])
         self.assertEqual(CASES["paymentUnreachable"].root_service, "checkout")

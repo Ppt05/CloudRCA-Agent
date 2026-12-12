@@ -12,7 +12,7 @@ class Case(NamedTuple):
     on_variant: str
     root_service: str
     mechanism: str
-    split: Literal["dev", "test", "test2", "test3"]  # test2: supplementary test cases, added on 2026-12-10
+    split: Literal["dev", "test", "test2", "test3", "test4"]  # test2: supplementary test cases, added on 2026-12-10
     difficulty: Literal["easy", "medium", "hard"]
     description: str  # neutral symptom report given to the incident; no flag or root service names
 
@@ -72,6 +72,21 @@ CASES: dict[str, Case] = {
     "productCatalogCpuThrottle": Case("productCatalogCpuThrottle", "limits.cpu=1m", "product-catalog",
                                       "product-catalog CPU limit far below its demand; CPU throttling raises its latency",
                                       "test3", "hard", "Duyệt danh mục và mở trang sản phẩm rất chậm."),
+    # test4: fresh cases for the frozen v3 (tag experiment-c-freeze), fixed with their validity checks before capture
+    # (12/12/2026, tag experiment-d-freeze). Chosen on services with >= 20 spans per 10 min in earlier baselines.
+    "checkoutCpuThrottle": Case("checkoutCpuThrottle", "limits.cpu=1m", "checkout",
+                                "checkout CPU limit far below its demand; CPU throttling raises its latency",
+                                "test4", "hard", "Bước đặt hàng rất chậm, người dùng phải chờ lâu mới xác nhận được đơn."),
+    "cartScaleZero": Case("cartScaleZero", "replicas=0", "cart",
+                          "the cart deployment is scaled to zero replicas; callers cannot reach cart",
+                          "test4", "medium", "Người dùng không thêm được hàng vào giỏ, trang giỏ hàng báo lỗi."),
+    "adNetworkDeny": Case("adNetworkDeny", "networkpolicy deny ingress + restart", "ad",
+                          "a NetworkPolicy blocks all ingress to the ad pods (restarted so no old connection survives); "
+                          "callers cannot connect to ad",
+                          "test4", "medium", "Trang web hiển thị thiếu một phần nội dung, một số trang tải chậm hơn bình thường."),
+    "frontendCpuThrottle": Case("frontendCpuThrottle", "limits.cpu=10m", "frontend",
+                                "frontend CPU limit far below its demand; CPU throttling raises its latency",
+                                "test4", "hard", "Toàn bộ trang web tải rất chậm, đôi khi báo hết thời gian chờ."),
 }
 
 # Fault-type category of each case (eval-only, like the root service), for the automatic "đúng loại lỗi" check
@@ -83,4 +98,6 @@ FAULT_TYPES: dict[str, str] = {
     "recommendationOOM": "memory", "cartCpuThrottle": "cpu",
     "failedReadinessProbe": "unavailable", "adManualGc": "latency", "recommendationScaleZero": "unavailable",
     "productCatalogCpuThrottle": "cpu",
+    "checkoutCpuThrottle": "cpu", "cartScaleZero": "unavailable", "adNetworkDeny": "connection",
+    "frontendCpuThrottle": "cpu",
 }

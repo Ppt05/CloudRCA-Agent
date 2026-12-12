@@ -286,14 +286,14 @@ def summarize(rows: list[dict]) -> dict:
     by_difficulty = [{"config": c, "difficulty": d, **_aggregate(g)}
                      for (c, d), g in sorted(groups.items(), key=lambda kv: (kv[0][1], order.get(kv[0][0], 9)))]
     cases = {r["case"] for r in rows}
-    dev, test, test2, test3 = (len({r["case"] for r in rows if r["split"] == split})
-                               for split in ("dev", "test", "test2", "test3"))
+    dev, test, test2, test3, test4 = (len({r["case"] for r in rows if r["split"] == split})
+                                      for split in ("dev", "test", "test2", "test3", "test4"))
     most = max((r.get("run", 1) for r in rows), default=1)
     repeat = ("mỗi ca chạy 1 lần" if most == 1 else
               f"cấu hình có LLM chạy tới {most} lần trên cùng snapshot, AC@k ghi trung bình ± độ lệch chuẩn giữa các lần chạy; "
               "B0/B1 tất định nên chạy 1 lần")
     return {"by_config_split": by_split, "by_config_difficulty": by_difficulty, "stale": stale,
-            "note": f"{len(cases)} ca có kết quả hiện hành ({dev} dev, {test} test, {test2} test bổ sung, {test3} test3; danh mục có {len(CASES)} ca), "
+            "note": f"{len(cases)} ca có kết quả hiện hành ({dev} dev, {test} test, {test2} test bổ sung, {test3} test3, {test4} test4; danh mục có {len(CASES)} ca), "
                     f"{repeat}; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê."}
 
 
@@ -363,7 +363,7 @@ def merge_rows(old: list[dict], new: list[dict], *, ran: set[str], skipped: set[
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--split", choices=("dev", "test", "test2", "test3", "all"), default="all")
+    parser.add_argument("--split", choices=("dev", "test", "test2", "test3", "test4", "all"), default="all")
     # Default = every config: B0, B1, B2 and Full-Routed (the method).
     parser.add_argument("--configs", default=",".join(CONFIGS))
     parser.add_argument("--runs", type=int, default=1, choices=range(1, 6), metavar="1-5",

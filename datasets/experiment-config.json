@@ -43,6 +43,10 @@
     "recommendationOOM",
     "cartCpuThrottle",
     "recommendationScaleZero",
-    "productCatalogCpuThrottle"
+    "productCatalogCpuThrottle",
+    "checkoutCpuThrottle",
+    "cartScaleZero",
+    "adNetworkDeny",
+    "frontendCpuThrottle"
   ]
 }
