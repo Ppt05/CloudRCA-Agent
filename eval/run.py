@@ -366,6 +366,7 @@ def main() -> None:
     parser.add_argument("--split", choices=("dev", "test", "test2", "test3", "test4", "all"), default="all")
     # Default = every config: B0, B1, B2 and Full-Routed (the method).
     parser.add_argument("--configs", default=",".join(CONFIGS))
+    parser.add_argument("--cases", default="", help="comma-separated case names; default: every case of --split")
     parser.add_argument("--runs", type=int, default=1, choices=range(1, 6), metavar="1-5",
                         help="repeat B2/Full-Routed this many times on the same snapshot (B0/B1 run once)")
     parser.add_argument("--summarize-only", action="store_true", help="recompute the summary from saved rows")
@@ -393,6 +394,8 @@ def main() -> None:
         settings = load_settings() if {"B2", *AGENT_CONFIGS} & set(configs) else None
         for case, spec in CASES.items():
             if args.split != "all" and spec.split != args.split:
+                continue
+            if args.cases and case not in {c.strip() for c in args.cases.split(",")}:
                 continue
             if not (ROOT / "snapshots" / case / "manifest.json").exists():
                 warnings.append(f"{case}: no snapshot exported")

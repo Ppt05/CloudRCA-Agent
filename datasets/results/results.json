@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-12T11:34:11+00:00",
- "git_commit": "8d2b8f559c366b737cebd1a97f4841221c579b1e",
+ "generated_at": "2026-12-12T12:44:56+00:00",
+ "git_commit": "89b8c194619b7f3e53fbba32e7c5220707507f44",
  "rows": [
   {
    "case": "paymentFailure",
@@ -1825,6 +1825,233 @@
      "product-catalog"
     ]
    }
+  },
+  {
+   "case": "adNetworkDeny",
+   "split": "test4",
+   "difficulty": "medium",
+   "config": "B0",
+   "run": 1,
+   "truth": "ad",
+   "ranking": [
+    "frontend",
+    "frontend-proxy",
+    "ad"
+   ],
+   "hit_rank": 3,
+   "citation_validity": null,
+   "llm_calls": 0,
+   "total_tokens": 0,
+   "seconds": 58.328,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": []
+  },
+  {
+   "case": "adNetworkDeny",
+   "split": "test4",
+   "difficulty": "medium",
+   "config": "B1",
+   "run": 1,
+   "truth": "ad",
+   "ranking": [
+    "frontend",
+    "ad",
+    "frontend-proxy",
+    "payment",
+    "email"
+   ],
+   "hit_rank": 2,
+   "citation_validity": null,
+   "llm_calls": 0,
+   "total_tokens": 0,
+   "seconds": 58.328,
+   "partial": true,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": []
+  },
+  {
+   "case": "adNetworkDeny",
+   "split": "test4",
+   "difficulty": "medium",
+   "config": "B2",
+   "run": 1,
+   "truth": "ad",
+   "ranking": [
+    "ad",
+    "frontend",
+    "frontend-proxy",
+    "payment",
+    "recommendation"
+   ],
+   "hit_rank": 1,
+   "citation_validity": 0.9285714285714286,
+   "llm_calls": 1,
+   "total_tokens": 8053,
+   "seconds": 63.109,
+   "partial": true,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.6,
+   "root_source_types": 1,
+   "propagation_validity": 0.0,
+   "fault_type_match": false
+  },
+  {
+   "case": "adNetworkDeny",
+   "split": "test4",
+   "difficulty": "medium",
+   "config": "Full-Routed-v3",
+   "run": 1,
+   "truth": "ad",
+   "ranking": [
+    "ad",
+    "frontend",
+    "frontend-proxy",
+    "payment",
+    "email"
+   ],
+   "hit_rank": 1,
+   "citation_validity": 1.0,
+   "llm_calls": 11,
+   "total_tokens": 24031,
+   "seconds": 237.14,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.5,
+   "root_source_types": 1,
+   "propagation_validity": 0.0,
+   "fault_type_match": false,
+   "v3_decision": {
+    "b1_top": "frontend",
+    "final_root": "ad",
+    "reason": "downstream_candidate",
+    "candidates": [
+     "ad",
+     "payment"
+    ]
+   }
+  },
+  {
+   "case": "frontendCpuThrottle",
+   "split": "test4",
+   "difficulty": "hard",
+   "config": "B0",
+   "run": 1,
+   "truth": "frontend",
+   "ranking": [
+    "frontend-proxy"
+   ],
+   "hit_rank": null,
+   "citation_validity": null,
+   "llm_calls": 0,
+   "total_tokens": 0,
+   "seconds": 26.89,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": []
+  },
+  {
+   "case": "frontendCpuThrottle",
+   "split": "test4",
+   "difficulty": "hard",
+   "config": "B1",
+   "run": 1,
+   "truth": "frontend",
+   "ranking": [
+    "frontend-proxy",
+    "frontend",
+    "quote",
+    "ad",
+    "payment"
+   ],
+   "hit_rank": 2,
+   "citation_validity": null,
+   "llm_calls": 0,
+   "total_tokens": 0,
+   "seconds": 26.89,
+   "partial": true,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": []
+  },
+  {
+   "case": "frontendCpuThrottle",
+   "split": "test4",
+   "difficulty": "hard",
+   "config": "B2",
+   "run": 1,
+   "truth": "frontend",
+   "ranking": [
+    "frontend-proxy",
+    "cart",
+    "checkout",
+    "payment",
+    "product-catalog"
+   ],
+   "hit_rank": null,
+   "citation_validity": 0.7777777777777778,
+   "llm_calls": 1,
+   "total_tokens": 6069,
+   "seconds": 49.89,
+   "partial": true,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.8,
+   "root_source_types": 2,
+   "propagation_validity": 0.0,
+   "fault_type_match": false
+  },
+  {
+   "case": "frontendCpuThrottle",
+   "split": "test4",
+   "difficulty": "hard",
+   "config": "Full-Routed-v3",
+   "run": 1,
+   "truth": "frontend",
+   "ranking": [
+    "frontend",
+    "frontend-proxy",
+    "quote",
+    "ad",
+    "payment"
+   ],
+   "hit_rank": 1,
+   "citation_validity": 1.0,
+   "llm_calls": 11,
+   "total_tokens": 25268,
+   "seconds": 207.969,
+   "partial": false,
+   "full_fallback": false,
+   "llm_fallbacks": 0,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "claims_removed_rate": 0.5,
+   "root_source_types": 1,
+   "propagation_validity": 0.0,
+   "fault_type_match": false,
+   "v3_decision": {
+    "b1_top": "frontend-proxy",
+    "final_root": "frontend",
+    "reason": "downstream_candidate",
+    "candidates": [
+     "frontend"
+    ]
+   }
   }
  ],
  "summary": {
@@ -2257,13 +2484,13 @@
    {
     "config": "B0",
     "split": "test4",
-    "n": 2,
-    "AC@1": 0.5,
+    "n": 4,
+    "AC@1": 0.25,
     "AC@3": 0.5,
-    "Avg@5": 0.5,
+    "Avg@5": 0.4,
     "citation_validity": null,
     "mean_tokens": 0,
-    "mean_seconds": 10.42,
+    "mean_seconds": 26.52,
     "partial_rate": 0.0,
     "claims_removed_rate": null,
     "root_source_types": null,
@@ -2274,7 +2501,7 @@
     "AC@1_self": null,
     "n_self": null,
     "runs": 1,
-    "n_cases": 2,
+    "n_cases": 4,
     "AC@1_sd": null,
     "AC@3_sd": null,
     "Avg@5_sd": null
@@ -2282,13 +2509,13 @@
    {
     "config": "B1",
     "split": "test4",
-    "n": 2,
-    "AC@1": 0.5,
-    "AC@3": 0.5,
-    "Avg@5": 0.5,
+    "n": 4,
+    "AC@1": 0.25,
+    "AC@3": 0.75,
+    "Avg@5": 0.65,
     "citation_validity": null,
     "mean_tokens": 0,
-    "mean_seconds": 10.42,
+    "mean_seconds": 26.52,
     "partial_rate": 1.0,
     "claims_removed_rate": null,
     "root_source_types": null,
@@ -2299,7 +2526,7 @@
     "AC@1_self": null,
     "n_self": null,
     "runs": 1,
-    "n_cases": 2,
+    "n_cases": 4,
     "AC@1_sd": null,
     "AC@3_sd": null,
     "Avg@5_sd": null
@@ -2307,24 +2534,24 @@
    {
     "config": "B2",
     "split": "test4",
-    "n": 2,
-    "AC@1": 0.0,
+    "n": 4,
+    "AC@1": 0.25,
     "AC@3": 0.5,
-    "Avg@5": 0.6,
-    "citation_validity": 1.0,
-    "mean_tokens": 6659,
-    "mean_seconds": 28.95,
-    "partial_rate": 0.0,
-    "claims_removed_rate": 0.2,
-    "root_source_types": 1,
+    "Avg@5": 0.55,
+    "citation_validity": 0.9266,
+    "mean_tokens": 6860,
+    "mean_seconds": 42.73,
+    "partial_rate": 0.5,
+    "claims_removed_rate": 0.45,
+    "root_source_types": 1.25,
     "propagation_validity": 0.0,
     "fault_type_rate": 0,
-    "AC@1_per_1k_tokens": 0.0,
+    "AC@1_per_1k_tokens": 0.0364,
     "fallback_rate": null,
     "AC@1_self": null,
     "n_self": null,
     "runs": 1,
-    "n_cases": 2,
+    "n_cases": 4,
     "AC@1_sd": null,
     "AC@3_sd": null,
     "Avg@5_sd": null
@@ -2332,24 +2559,24 @@
    {
     "config": "Full-Routed-v3",
     "split": "test4",
-    "n": 2,
+    "n": 4,
     "AC@1": 1.0,
     "AC@3": 1.0,
     "Avg@5": 1.0,
     "citation_validity": 1.0,
-    "mean_tokens": 22705.5,
-    "mean_seconds": 202.42,
-    "partial_rate": 0.5,
-    "claims_removed_rate": 0.3333,
+    "mean_tokens": 23677.5,
+    "mean_seconds": 212.49,
+    "partial_rate": 0.25,
+    "claims_removed_rate": 0.4167,
     "root_source_types": 1,
     "propagation_validity": 0.0,
-    "fault_type_rate": 0.5,
-    "AC@1_per_1k_tokens": 0.044,
+    "fault_type_rate": 0.25,
+    "AC@1_per_1k_tokens": 0.0422,
     "fallback_rate": 0.0,
     "AC@1_self": 1.0,
-    "n_self": 2,
+    "n_self": 4,
     "runs": 1,
-    "n_cases": 2,
+    "n_cases": 4,
     "AC@1_sd": null,
     "AC@3_sd": null,
     "Avg@5_sd": null
@@ -2583,10 +2810,7 @@
    }
   ],
   "stale": [],
-  "note": "13 ca có kết quả hiện hành (2 dev, 2 test, 4 test bổ sung, 3 test3, 2 test4; danh mục có 20 ca), cấu hình có LLM chạy tới 2 lần trên cùng snapshot, AC@k ghi trung bình ± độ lệch chuẩn giữa các lần chạy; B0/B1 tất định nên chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.",
-  "warnings": [
-   "adNetworkDeny: no snapshot exported",
-   "frontendCpuThrottle: no snapshot exported"
-  ]
+  "note": "15 ca có kết quả hiện hành (2 dev, 2 test, 4 test bổ sung, 3 test3, 4 test4; danh mục có 20 ca), cấu hình có LLM chạy tới 2 lần trên cùng snapshot, AC@k ghi trung bình ± độ lệch chuẩn giữa các lần chạy; B0/B1 tất định nên chạy 1 lần; kết quả chỉ mang tính chỉ báo, không kiểm định thống kê.",
+  "warnings": []
  }
 }
