@@ -15,7 +15,7 @@ gcloud artifacts docker images describe "$Registry/cloudrca-api:$ImageTag" --pro
 $tagFound = ($LASTEXITCODE -eq 0)
 $ErrorActionPreference = 'Stop'
 if (-not $tagFound) {
-    throw "Image $Registry/cloudrca-api:$ImageTag not found. Set `$env:CLOUDRCA_IMAGE_TAG (e.g. v0.2.0) or run build-push.ps1 -Push first."
+    throw "Image $Registry/cloudrca-api:$ImageTag not found. Set `$env:CLOUDRCA_IMAGE_TAG (e.g. v0.3.0) or run build-push.ps1 -Push first."
 }
 Write-Host "Image tag $ImageTag found in $Registry"
 

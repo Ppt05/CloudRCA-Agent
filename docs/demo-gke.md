@@ -15,7 +15,7 @@ Cụm: `depgraph-pilot`, zone `us-central1-a`, project `vivid-cache-514312-p2`. 
 
 ## 0. Biết trước khi demo (đọc 2 phút)
 
-1. **Image nào có ca thật?** Image `v0.2.0` chứa sẵn snapshot của các ca thực nghiệm và `results.json`, nên giao diện GKE có các nút ca thật (`cartFailure`, `paymentFailure`…) và trang **Kết quả thực nghiệm**. Image cũ `v0.1.0` không có hai thứ này (khi đó dùng cách 4A tải file lên). Ở mọi lệnh dưới đây, nếu `v0.2.0` chưa được đẩy lên thì thay bằng `v0.1.0`.
+1. **Image nào có ca thật?** Image `v0.3.0` chứa sẵn snapshot của các ca thực nghiệm và `results.json`, nên giao diện GKE có các nút ca thật (`cartFailure`, `paymentFailure`…) và trang **Kết quả thực nghiệm**. Image cũ `v0.1.0` không có hai thứ này (khi đó dùng cách 4A tải file lên). Ở mọi lệnh dưới đây, nếu `v0.3.0` chưa được đẩy lên thì thay bằng `v0.1.0`.
 2. **Luôn đặt biến môi trường trước khi chạy `up.ps1`** (mục 2). Bản script mới kiểm tra tag có trong Artifact Registry trước khi bật node và dừng ngay nếu không có (không tốn tiền). Model Gemini mặc định trong chart là `gemini-4-hydrogen`.
 3. **Telemetry của OTel Demo mất khi cụm về 0 node.** Sau khi bật lại, Jaeger/OpenSearch/Prometheus trống. Muốn demo GKE live thì phải bật cụm **sớm ít nhất 45 phút** (baseline B lấy 20 đến 10 phút trước lúc lỗi, lỗi cần chạy 10 phút).
 4. **Tính tiền:** từ lúc `up.ps1` resize node đến lúc `down.ps1` về 0 node. Đĩa PVC 5 GiB, image trong Artifact Registry và bucket GCS vẫn tính tiền khi 0 node (vài xu/ngày).
@@ -52,10 +52,10 @@ gcloud container node-pools describe default-pool --cluster depgraph-pilot --zon
 
 Dòng thứ hai nên trống hoặc không có `minNodeCount` lớn hơn 0; nếu có autoscaling với min > 0 thì cụm sẽ tự bật node lại sau `down.ps1`.
 
-Kiểm tra image `v0.2.0` có trong Artifact Registry:
+Kiểm tra image `v0.3.0` có trong Artifact Registry:
 
 ```powershell
-gcloud artifacts docker images list us-central1-docker.pkg.dev/vivid-cache-514312-p2/cloudrca --include-tags --filter="tags:v0.2.0"
+gcloud artifacts docker images list us-central1-docker.pkg.dev/vivid-cache-514312-p2/cloudrca --include-tags --filter="tags:v0.3.0"
 ```
 
 Phải thấy 3 image `cloudrca-api`, `cloudrca-worker`, `cloudrca-web`.
@@ -77,7 +77,7 @@ Mở **PowerShell mới** (cửa sổ này sẽ giữ port-forward, đừng đó
 
 ```powershell
 cd E:\CloudRCA-Agent\CloudRCA-Agent\.worktrees\storage-gcs
-$env:CLOUDRCA_IMAGE_TAG = "v0.2.0"
+$env:CLOUDRCA_IMAGE_TAG = "v0.3.0"
 $env:GEMINI_MODEL = "gemini-4-hydrogen"
 .\deploy\scripts\up.ps1 -Nodes 3
 ```
@@ -124,7 +124,7 @@ Email: `demo@cloudrca.local`.
 
 Chọn cách theo thời gian bạn có. Cách A an toàn nhất; cách C ấn tượng nhất nhưng phải chuẩn bị sớm.
 
-### 4A0. Chạy lại một ca thực nghiệm thật (image `v0.2.0`, khuyên dùng)
+### 4A0. Chạy lại một ca thực nghiệm thật (image `v0.3.0`, khuyên dùng)
 
 1. Bấm **Sự cố mới**. Dưới form có dòng "Hoặc tạo từ một **ca thực nghiệm thật**": bấm một nút ca, ví dụ `cartFailure`. Sự cố được tạo với mô tả trung tính, nguồn dữ liệu chọn sẵn là ca đó.
 2. **Chế độ**: `Chỉ B1 · không LLM` để giải thích B1, rồi chạy lại với `LLM thật + record`.
@@ -240,9 +240,9 @@ Không chạy `storage.ps1 pull` vào thư mục `REPO` trước buổi bảo v�
 
 | Hiện tượng | Làm gì |
 |---|---|
-| `up.ps1` báo `Image … not found` | Sai hoặc quên `$env:CLOUDRCA_IMAGE_TAG`. Đặt `v0.2.0` (hoặc `v0.1.0`) rồi chạy lại. Chưa có node nào được bật. |
+| `up.ps1` báo `Image … not found` | Sai hoặc quên `$env:CLOUDRCA_IMAGE_TAG`. Đặt `v0.3.0` (hoặc `v0.2.0`, `v0.1.0`) rồi chạy lại. Chưa có node nào được bật. |
 | Pod `ImagePullBackOff` | Node thiếu quyền đọc Artifact Registry, hoặc image bị xóa. Xem `kubectl -n cloudrca-app describe pod <tên>`. |
-| Không thấy nút ca thật / trang Kết quả trống | Đang chạy image `v0.1.0`. Dùng cách 4A, hoặc bật lại với `v0.2.0`. |
+| Không thấy nút ca thật / trang Kết quả trống | Đang chạy image `v0.1.0`. Dùng cách 4A, hoặc bật lại với `v0.3.0`. |
 | Pod `Pending` | Thiếu RAM: `up.ps1 -Nodes 3` (hoặc 4). Xem lý do: `kubectl -n cloudrca-app describe pod <tên>`. |
 | `up.ps1` dừng ở bước 2/5 | Node chưa đăng ký kịp: chờ 1 phút, `up.ps1 -Nodes 0`. |
 | Đăng nhập báo `Origin rejected` | Không dùng cổng 3000. Nếu demo local đang chạy thì bấm Ctrl+C ở cửa sổ của nó để tắt, rồi dùng http://localhost:3000. |
@@ -273,14 +273,14 @@ kubectl -n cloudrca-app logs deploy/cloudrca-api --tail=100
 
 ---
 
-## 8. Làm một lần trước buổi bảo vệ: đẩy image `v0.2.0` và sao lưu database
+## 8. Làm một lần trước buổi bảo vệ: đẩy image `v0.3.0` và sao lưu database
 
 Chạy trên máy chính có Docker Desktop. Bước này đẩy image lên Google Cloud và bật cụm nên có tốn tiền (dưới 1 USD nếu tắt ngay).
 
 ```powershell
 cd E:\CloudRCA-Agent\CloudRCA-Agent\.worktrees\storage-gcs
 gcloud auth configure-docker us-central1-docker.pkg.dev
-$env:CLOUDRCA_IMAGE_TAG = "v0.2.0"
+$env:CLOUDRCA_IMAGE_TAG = "v0.3.0"
 .\deploy\scripts\build-push.ps1 -Push -Datasets E:\CloudRCA-Agent\CloudRCA-Agent\datasets
 ```
 

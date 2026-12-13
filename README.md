@@ -147,7 +147,7 @@ Với 6 ca test, các con số trên chỉ mang tính chỉ báo. Bảng đầy 
 
 ## Triển khai lên Kubernetes
 
-Phần triển khai nằm trong `deploy/` và `docs/k8s-runbook.md` (trên GKE đang chạy image `v0.2.0`, build từ code có Full-Routed và v2):
+Phần triển khai nằm trong `deploy/` và `docs/k8s-runbook.md` (image mới nhất `v0.3.0`, build từ main cdc068b, có Full-Routed-v3 và đủ ca test4):
 - `deploy/docker/`: Dockerfile cho api/worker và web;
 - `deploy/helm/cloudrca/`: Helm chart cho namespace `cloudrca-app`: PostgreSQL có PVC, worker có Role chỉ đọc trong `depgraph-lab`, LLM key lấy từ Secret ngoài Git, NetworkPolicy default-deny;
 - `deploy/scripts/`: bật/tắt cụm (`up.ps1`, `down.ps1`), build image, tạo Secret, kiểm RBAC, lưu dữ liệu lên GCS (`storage.ps1`).

@@ -68,7 +68,7 @@ Trên **máy chính** (làm trước):
 
 ```powershell
 cd E:\CloudRCA-Agent\CloudRCA-Agent\.worktrees\storage-gcs
-$env:CLOUDRCA_IMAGE_TAG = "v0.2.0"
+$env:CLOUDRCA_IMAGE_TAG = "v0.3.0"
 .\deploy\scripts\up.ps1 -Nodes 3 -NoPortForward
 ```
 
@@ -149,14 +149,14 @@ Set-ExecutionPolicy -Scope Process Bypass
 ### 4.3. Bật cụm
 
 ```powershell
-$env:CLOUDRCA_IMAGE_TAG = "v0.2.0"
+$env:CLOUDRCA_IMAGE_TAG = "v0.3.0"
 $env:GEMINI_MODEL = "gemini-4-hydrogen"
 .\deploy\scripts\up.ps1 -Nodes 3
 ```
 
 Script resize node pool (bắt đầu tính tiền), chờ node, chạy `helm upgrade --install`, chờ 4 pod, rồi mở port-forward cổng 3000 và tự nối lại khi rớt. Thấy `5/5 Port-forward http://localhost:3000` là xong; để nguyên cửa sổ này.
 
-- Nếu `v0.2.0` chưa được đẩy lên Artifact Registry thì dùng `v0.1.0` (không có nút ca thật và trang Kết quả thực nghiệm, xem mục 4A trong `docs/demo-gke.md`).
+- Nếu `v0.3.0` chưa được đẩy lên Artifact Registry thì dùng `v0.2.0` (có ca thật nhưng chưa có ca test4) hoặc `v0.1.0` (không có nút ca thật và trang Kết quả thực nghiệm, xem mục 4A trong `docs/demo-gke.md`).
 - Nếu script dừng giữa chừng, chạy lại `.\deploy\scripts\up.ps1 -Nodes 0` (không resize nữa).
 
 ### 4.4. Lấy mật khẩu, mở giao diện

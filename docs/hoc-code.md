@@ -208,7 +208,7 @@ citation = tỉ lệ ID được dẫn có thật và nằm trong W/B
 **Mở theo thứ tự:**
 1. `deploy/docker/backend.Dockerfile` (target `api` và `worker`) và `deploy/docker/web.Dockerfile`.
 2. `deploy/scripts/common.ps1`: tên project, cụm, namespace `cloudrca-app`, registry, tag image.
-3. `deploy/scripts/build-push.ps1`: build 3 image, đẩy lên Artifact Registry (đang chạy `v0.2.0`).
+3. `deploy/scripts/build-push.ps1`: build 3 image, đẩy lên Artifact Registry (bản mới nhất `v0.3.0`).
 4. `deploy/scripts/up.ps1` và `down.ps1`:
    - `up.ps1`: bật node pool, `helm upgrade --install`, kiểm sức khoẻ, port-forward;
    - `down.ps1`: về 0 node.

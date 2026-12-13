@@ -26,7 +26,7 @@ Ba image được build từ cùng kho mã (`deploy/docker/`):
 - **cloudrca-api** và **cloudrca-worker**: cùng một Dockerfile Python nhiều tầng (multi-stage), khác nhau ở tầng cuối (`--target api` và `--target worker`).
 - **cloudrca-web**: Dockerfile Node.js build ứng dụng Next.js. Web chuyển tiếp mọi yêu cầu `/api/*` tới Service của API trong cụm, nên trình duyệt chỉ cần nói chuyện với một địa chỉ.
 
-Image được gắn nhãn phiên bản (`v0.1.0`, `v0.2.0`, `v0.2.1`) và nhãn revision Git, rồi đẩy lên **Artifact Registry** của dự án bằng script `deploy/scripts/build-push.ps1`. Gắn phiên bản cố định thay vì `latest` đảm bảo mỗi lần `helm upgrade` biết chính xác mã nào đang chạy.
+Image được gắn nhãn phiên bản (`v0.1.0`, `v0.2.0`, `v0.2.1`, `v0.3.0`) và nhãn revision Git, rồi đẩy lên **Artifact Registry** của dự án bằng script `deploy/scripts/build-push.ps1`. Gắn phiên bản cố định thay vì `latest` đảm bảo mỗi lần `helm upgrade` biết chính xác mã nào đang chạy.
 
 ## 4.3. Helm chart
 
@@ -34,7 +34,7 @@ Image được gắn nhãn phiên bản (`v0.1.0`, `v0.2.0`, `v0.2.1`) và nhãn
 
 ```
 helm upgrade --install cloudrca deploy/helm/cloudrca -n cloudrca-app --create-namespace \
-  --set images.registry=<registry> --set images.tag=v0.2.0
+  --set images.registry=<registry> --set images.tag=v0.3.0
 ```
 
 Các thành phần trong chart:

@@ -95,7 +95,7 @@ Ví dụ cho thấy cách validator hoạt động: chuỗi lan truyền do LLM 
 ```
 images:
   registry: us-central1-docker.pkg.dev/<project>/cloudrca
-  tag: v0.2.0
+  tag: v0.3.0
 target:
   namespace: depgraph-lab
   jaegerUrl: http://jaeger.depgraph-lab.svc.cluster.local:16686/jaeger/ui
