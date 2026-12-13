@@ -54,3 +54,19 @@ recommendationScaleZero,test3,medium,Full-Routed-v3,1,recommendation,recommendat
 recommendationScaleZero,test3,medium,Full-Routed-v3,2,recommendation,recommendation > frontend > payment > checkout > ad,1,1.0,12,25343,243.562,False,False,0,groq:openai/gpt-oss-120b,0.3333333333333333,2,0.0,False,,"{'b1_top': 'frontend', 'final_root': 'recommendation', 'reason': 'downstream_candidate', 'candidates': ['recommendation']}"
 productCatalogCpuThrottle,test3,hard,Full-Routed-v3,1,product-catalog,frontend > product-catalog > checkout > quote > recommendation,2,1.0,12,23669,198.579,False,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0,False,,"{'b1_top': 'frontend', 'final_root': 'frontend', 'reason': 'b1_top', 'candidates': ['product-catalog', 'checkout']}"
 productCatalogCpuThrottle,test3,hard,Full-Routed-v3,2,product-catalog,frontend > product-catalog > checkout > quote > recommendation,2,,3,0,96.407,True,False,0,,,0,,False,,"{'b1_top': 'frontend', 'final_root': 'frontend', 'reason': 'b1_top', 'candidates': ['product-catalog', 'checkout']}"
+checkoutCpuThrottle,test4,hard,B0,1,checkout,checkout > frontend-proxy > frontend > product-catalog > recommendation,1,,0,0,11.453,False,False,0,,,,,,,
+checkoutCpuThrottle,test4,hard,B1,1,checkout,checkout > currency > frontend > frontend-proxy > quote,1,,0,0,11.453,True,False,0,,,,,,,
+checkoutCpuThrottle,test4,hard,B2,1,checkout,kafka > checkout > frontend > payment > product-catalog,2,1.0,1,7094,14.75,False,False,0,groq:openai/gpt-oss-120b,0.0,1,,False,,
+checkoutCpuThrottle,test4,hard,Full-Routed-v3,1,checkout,checkout > currency > frontend > frontend-proxy > quote,1,1.0,12,24847,215.609,True,False,0,groq:openai/gpt-oss-120b,0.3333333333333333,0,0.0,True,,"{'b1_top': 'checkout', 'final_root': 'checkout', 'reason': 'b1_top', 'candidates': []}"
+cartScaleZero,test4,medium,B0,1,cart,frontend > frontend-proxy > checkout,,,0,0,9.39,False,False,0,,,,,,,
+cartScaleZero,test4,medium,B1,1,cart,checkout > product-catalog > ad > frontend > recommendation,,,0,0,9.39,True,False,0,,,,,,,
+cartScaleZero,test4,medium,B2,1,cart,checkout > frontend > frontend-proxy > cart > payment,4,1.0,1,6224,43.156,False,False,0,groq:openai/gpt-oss-120b,0.4,1,0.0,False,,
+cartScaleZero,test4,medium,Full-Routed-v3,1,cart,cart > checkout > product-catalog > ad > frontend,1,1.0,10,20564,189.234,False,False,0,groq:openai/gpt-oss-120b,0.3333333333333333,2,0.0,False,,"{'b1_top': 'checkout', 'final_root': 'cart', 'reason': 'downstream_candidate', 'candidates': ['cart', 'product-catalog']}"
+adNetworkDeny,test4,medium,B0,1,ad,frontend > frontend-proxy > ad,3,,0,0,58.328,False,False,0,,,,,,,
+adNetworkDeny,test4,medium,B1,1,ad,frontend > ad > frontend-proxy > payment > email,2,,0,0,58.328,True,False,0,,,,,,,
+adNetworkDeny,test4,medium,B2,1,ad,ad > frontend > frontend-proxy > payment > recommendation,1,0.9285714285714286,1,8053,63.109,True,False,0,groq:openai/gpt-oss-120b,0.6,1,0.0,False,,
+adNetworkDeny,test4,medium,Full-Routed-v3,1,ad,ad > frontend > frontend-proxy > payment > email,1,1.0,11,24031,237.14,False,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0,False,,"{'b1_top': 'frontend', 'final_root': 'ad', 'reason': 'downstream_candidate', 'candidates': ['ad', 'payment']}"
+frontendCpuThrottle,test4,hard,B0,1,frontend,frontend-proxy,,,0,0,26.89,False,False,0,,,,,,,
+frontendCpuThrottle,test4,hard,B1,1,frontend,frontend-proxy > frontend > quote > ad > payment,2,,0,0,26.89,True,False,0,,,,,,,
+frontendCpuThrottle,test4,hard,B2,1,frontend,frontend-proxy > cart > checkout > payment > product-catalog,,0.7777777777777778,1,6069,49.89,True,False,0,groq:openai/gpt-oss-120b,0.8,2,0.0,False,,
+frontendCpuThrottle,test4,hard,Full-Routed-v3,1,frontend,frontend > frontend-proxy > quote > ad > payment,1,1.0,11,25268,207.969,False,False,0,groq:openai/gpt-oss-120b,0.5,1,0.0,False,,"{'b1_top': 'frontend-proxy', 'final_root': 'frontend', 'reason': 'downstream_candidate', 'candidates': ['frontend']}"
