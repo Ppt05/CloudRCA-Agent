@@ -24,7 +24,20 @@ FAULTS = {
     "cartCpuThrottle": ("resources", ["--limits=cpu=3m", "--requests=cpu=3m"]),
     "recommendationScaleZero": ("scale", ["--replicas=0"]),
     "productCatalogCpuThrottle": ("resources", ["--limits=cpu=1m", "--requests=cpu=1m"]),
+    # test4, fixed before capture (12/12/2026, tag experiment-d-freeze).
+    "checkoutCpuThrottle": ("resources", ["--limits=cpu=1m", "--requests=cpu=1m"]),
+    "cartScaleZero": ("scale", ["--replicas=0"]),
+    "adNetworkDeny": ("deny", []),
+    "frontendCpuThrottle": ("resources", ["--limits=cpu=10m", "--requests=cpu=10m"]),
 }
+DENY_POLICY = "fault-deny-ingress"
+
+
+def deny_policy(name: str, match_labels: dict) -> dict:
+    """NetworkPolicy selecting the deployment's pods with no ingress rule: every incoming connection is dropped."""
+    return {"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy",
+            "metadata": {"name": f"{DENY_POLICY}-{name}"},
+            "spec": {"podSelector": {"matchLabels": match_labels}, "policyTypes": ["Ingress"]}}
 
 
 def _kubectl(args: list[str], stdin: str | None = None) -> str:
@@ -66,10 +79,16 @@ def main() -> None:
             restore_path.write_text(json.dumps(saved, indent=2) + "\n", encoding="utf-8")
         if kind == "scale":
             _kubectl(["scale", f"deployment/{deployment}", *extra])
+        elif kind == "deny":
+            # Restart so established gRPC connections (allowed before the policy) do not keep working.
+            _kubectl(["apply", "-f", "-"], stdin=json.dumps(deny_policy(deployment, current["spec"]["selector"]["matchLabels"])))
+            _kubectl(["rollout", "restart", f"deployment/{deployment}"])
         else:
             _kubectl(["set", "resources", f"deployment/{deployment}", "-c", container["name"], *extra])
     else:
         saved = json.loads(restore_path.read_text(encoding="utf-8"))
+        if kind == "deny":
+            _kubectl(["delete", "networkpolicy", f"{DENY_POLICY}-{deployment}", "--ignore-not-found"])
         _kubectl(["patch", "deployment", deployment, "--type=json", "-p", json.dumps(restore_patch(saved))])
         _kubectl(["rollout", "status", f"deployment/{deployment}", "--timeout=300s"])
         restore_path.unlink()

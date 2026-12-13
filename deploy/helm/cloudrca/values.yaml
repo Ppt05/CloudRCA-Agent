@@ -44,8 +44,8 @@ llm:
   # Only the worker mounts it. Missing keys are allowed (the run degrades as it does locally).
   existingSecret: cloudrca-llm
   profile: demo_mixed
-  # Model ids are not secrets; empty means the code default.
-  geminiModel: ""
+  # Model ids are not secrets; empty means the code default. up.ps1 overrides them from $env:GEMINI_MODEL etc.
+  geminiModel: "gemini-4-hydrogen"
   openrouterModel: ""
   openrouterModel2: ""
 

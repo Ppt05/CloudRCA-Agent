@@ -4,8 +4,13 @@
 #   docker build -f deploy/docker/backend.Dockerfile --target worker -t cloudrca-worker .
 # Build context is the repository root; .dockerignore lets in only backend/, shared/, eval/, scripts/demo_request.py,
 # requirements.txt and deploy/docker/ files (never .env, .local or datasets).
+# Experiment data (frozen case snapshots and results.json, never labels) comes from a separate named
+# build context that build-push.ps1 stages: --build-context experiment-data=<folder>. Without it the
+# stage below is empty and the UI simply lists no experiment cases.
 
 ARG PYTHON_IMAGE=python:3.12-slim-bookworm
+
+FROM scratch AS experiment-data
 
 FROM ${PYTHON_IMAGE} AS base
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -31,6 +36,9 @@ COPY shared ./shared
 COPY eval ./eval
 COPY scripts/__init__.py scripts/demo_request.py ./scripts/
 COPY deploy/docker/k8s_bootstrap.py ./deploy/k8s_bootstrap.py
+# datasets/snapshots/<case>/{request.json,manifest.json} and datasets/results/results.json, owned by root
+# (read-only for the app user); backend/cases.py and /api/experiments/results read them at these default paths.
+COPY --from=experiment-data / ./datasets/
 RUN groupadd --system --gid 10001 cloudrca \
  && useradd --system --uid 10001 --gid cloudrca --home-dir /app --shell /usr/sbin/nologin cloudrca \
  && python -m compileall -q backend shared eval scripts

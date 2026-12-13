@@ -8,13 +8,40 @@ param([int]$Nodes = 2, [switch]$NoPortForward, [int]$LocalPort = 3000)
 . "$PSScriptRoot\common.ps1"
 $started = Get-Date
 
+# Stop before any node starts when the image tag is not in Artifact Registry (the default 'dev' never is):
+# helm would otherwise roll the pods to a missing image and wait 10 minutes.
+$ErrorActionPreference = 'Continue'
+gcloud artifacts docker images describe "$Registry/cloudrca-api:$ImageTag" --project $Project --format='value(image_summary.digest)' *> $null
+$tagFound = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = 'Stop'
+if (-not $tagFound) {
+    throw "Image $Registry/cloudrca-api:$ImageTag not found. Set `$env:CLOUDRCA_IMAGE_TAG (e.g. v0.2.0) or run build-push.ps1 -Push first."
+}
+Write-Host "Image tag $ImageTag found in $Registry"
+
 if ($Nodes -gt 0) {
     Write-Host "1/5 Node pool $NodePool -> $Nodes nodes"
     Invoke-Checked 'gcloud' @('container', 'clusters', 'resize', $Cluster, '--node-pool', $NodePool,
         '--num-nodes', "$Nodes", '--zone', $Zone, '--project', $Project, '--quiet')
 }
 Write-Host '2/5 Waiting for nodes Ready'
-Invoke-Kube @('wait', '--for=condition=Ready', 'nodes', '--all', '--timeout=10m')
+# Right after a resize from 0 the nodes are not registered yet, so "kubectl wait --all" can see none.
+# Poll until the expected number of nodes reports Ready.
+$want = [Math]::Max($Nodes, 1)
+$deadline = (Get-Date).AddMinutes(10)
+while ($true) {
+    $ErrorActionPreference = 'Continue'
+    $json = kubectl --context $Context get nodes -o json 2>$null
+    $ErrorActionPreference = 'Stop'
+    $ready = 0
+    if ($LASTEXITCODE -eq 0 -and $json) {
+        $ready = @(($json | Out-String | ConvertFrom-Json).items | Where-Object {
+            @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -gt 0 }).Count
+    }
+    if ($ready -ge $want) { Write-Host "$ready node(s) Ready"; break }
+    if ((Get-Date) -gt $deadline) { throw "Only $ready of $want nodes Ready after 10 min" }
+    Start-Sleep -Seconds 10
+}
 
 # The control-plane endpoint for the NetworkPolicy rule that lets kubectl reach the API server.
 $apiIps = (Invoke-Kube @('get', 'endpointslices', '-n', 'default', '-l', 'kubernetes.io/service-name=kubernetes', '-o', 'jsonpath={.items[*].endpoints[*].addresses[*]}')) -split '\s+' | Where-Object { $_ }

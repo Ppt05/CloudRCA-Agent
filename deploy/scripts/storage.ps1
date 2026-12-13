@@ -97,6 +97,6 @@ switch ($Command) {
             kubectl --context $Context -n $Namespace exec $pod -c postgres -- rm -f $remoteFile 2>$null | Out-Null
             if (Test-Path $localFile) { Remove-Item $localFile -Force }
         }
-        Write-Host 'Restore: gcloud storage cp the .dump, kubectl cp it into the pod, then pg_restore --clean -d cloudrca.'
+        Write-Host 'Restore: gcloud storage cp the .dump, kubectl cp it into the pod, then pg_restore --clean -U cloudrca -d cloudrca.'
     }
 }
